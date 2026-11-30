@@ -6814,6 +6814,17 @@
 		)
 		(uuid "62254af5-6cb2-4f43-9205-5ad46a275a0c")
 	)
+	(text "TERMINACIÓN 120 Ω: JUMPER J1 DEL MÓDULO MCP2515, \nPUESTO (esta tarjeta es un extremo del bus)"
+		(exclude_from_sim no)
+		(at 17.526 270.764 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "63c056b6-8240-4087-a4d4-53af799c4b06")
+	)
 	(text "CORTE DEL PWM POR HARDWARE (DC-014) Y P9 (DC-011)"
 		(exclude_from_sim no)
 		(at 227.076 25.654 0)
@@ -6826,7 +6837,7 @@
 	)
 	(text "CAN CON EL BMS (MCP2515 + RJ45)"
 		(exclude_from_sim no)
-		(at 46.355 268.59 0)
+		(at 45.974 266.7 0)
 		(effects
 			(font
 				(size 2.032 2.032)
@@ -7234,6 +7245,30 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "feeb6e84-05fe-4398-b65a-ad7667bf3064")
+	)
+	(no_connect
+		(at 62.23 281.94)
+		(uuid "06911f20-4251-4b1c-94ed-6bf4d7d8e9f6")
+	)
+	(no_connect
+		(at 64.77 281.94)
+		(uuid "194683f1-7dbe-44d9-8be6-1b25b52f7f1e")
+	)
+	(no_connect
+		(at 46.99 281.94)
+		(uuid "34955ec2-4d82-442d-91d2-d83f1a4f8293")
+	)
+	(no_connect
+		(at 49.53 281.94)
+		(uuid "a8eb09a3-5357-4dc3-984f-ea48db4bc71e")
+	)
+	(no_connect
+		(at 59.69 281.94)
+		(uuid "c07c805b-0174-4e26-bcb4-e4ab0a6bafe2")
+	)
+	(no_connect
+		(at 52.07 281.94)
+		(uuid "e01aa7c4-6c49-4858-9927-dc293388f6d9")
 	)
 	(bus
 		(pts
@@ -10494,30 +10529,6 @@
 		(uuid "239c1fbd-5a48-457b-b8ea-e58c540cc8cb")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 421.64 223.377 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
-	(global_label "GND"
-		(shape input)
-		(at 52.07 281.94 90)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "2532b28c-2dbe-4ac2-8098-c2c523cf4456")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 52.07 275.084 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -26814,7 +26825,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "47k"
+		(property "Value" "1k"
 			(at 170.18 200.66 0)
 			(show_name no)
 			(do_not_autoplace no)
