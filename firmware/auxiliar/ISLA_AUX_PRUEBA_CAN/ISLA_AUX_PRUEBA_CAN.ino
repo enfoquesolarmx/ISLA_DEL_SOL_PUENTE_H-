@@ -102,11 +102,23 @@
 #define ID_PRUEBA     0x305
 static const uint8_t DATOS[8] = { 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA };
 
-/*  Bits de una trama estandar con 8 bytes de datos: SOF 1 + ID 11 + RTR 1 +
- *  IDE 1 + r0 1 + DLC 4 + datos 64 + CRC 15 + delim 1 + ACK 2 + EOF 7 +
- *  IFS 3 = 111, mas unos pocos de relleno.
+/*  Bits de una trama estandar con 8 bytes de datos:
+ *
+ *      SOF 1 + ID 11 + RTR 1 + IDE 1 + r0 1 + DLC 4   =  19
+ *      datos                                          =  64
+ *      CRC 15 + delimitador 1                         =  16
+ *      ACK 1 + delimitador 1                          =   2
+ *      EOF                                            =   7
+ *                                                     -----
+ *                                                       108   (+1 de relleno)
+ *
+ *  ⚠️ **Sin los 3 bits del IFS**, y esto costo una medicion mal: la
+ *  interrupcion de recepcion salta al terminar el EOF, ANTES del espacio
+ *  entre tramas. Contarlos daba 111 y el sketch reportaba 462 kbps donde el
+ *  bus corria a 500 exactos. Banco del 29-nov-2026: 217 us medidos contra
+ *  218 teoricos, 0.5 % de diferencia.
  */
-#define BITS_TRAMA    111UL
+#define BITS_TRAMA    109UL
 
 static SPISettings spiCfg(4000000, MSBFIRST, SPI_MODE0);
 static uint8_t fallas = 0;
@@ -352,21 +364,40 @@ static bool paso3_cristal(void)
     return false;
   }
 
-  Serial.print(F("    con CNF de  8 MHz: ")); Serial.print(t8);
-  Serial.print(F(" us/trama   (~")); Serial.print((BITS_TRAMA * 1000UL) / t8);
-  Serial.println(F(" kbps)"));
-  Serial.print(F("    con CNF de 16 MHz: ")); Serial.print(t16);
-  Serial.print(F(" us/trama   (~")); Serial.print((BITS_TRAMA * 1000UL) / t16);
-  Serial.println(F(" kbps)"));
-
-  /*  ~222 us son 500 kbps. Las bandas son anchas porque los casos estan
-   *  separados por factores de dos y no hay con que confundirse.
+  /*  LA RESTA CANCELA EL GASTO FIJO, y por eso se miden las dos:
+   *
+   *      t8  = F  + k        F = tiempo de la trama al vuelo
+   *      t16 = 2F + k        k = el RTS por SPI y la latencia del sondeo
+   *      ---------------
+   *      t16 - t8 = F        k desaparece, no hay que estimarlo
+   *
+   *  Con los ~23 us de k adentro, la primera version reportaba 462 kbps
+   *  sobre un bus que corria a 500. Restando, el numero sale limpio.
    */
-  if (t8 > 160 && t8 < 330) {
+  if (t16 <= t8) {
+    Serial.println(F("    -> FALLA: la config de 16 MHz no tardo mas que la de 8."));
+    return false;
+  }
+  const uint32_t F = t16 - t8;
+
+  Serial.print(F("    con CNF de  8 MHz: ")); Serial.print(t8);
+  Serial.println(F(" us  (con el gasto fijo del RTS adentro)"));
+  Serial.print(F("    con CNF de 16 MHz: ")); Serial.print(t16);
+  Serial.println(F(" us"));
+  Serial.print(F("    trama al vuelo (la resta): ")); Serial.print(F);
+  Serial.print(F(" us  ->  ")); Serial.print((BITS_TRAMA * 1000UL) / F);
+  Serial.println(F(" kbps"));
+  Serial.print(F("    gasto fijo descontado: ")); Serial.print(t8 - F);
+  Serial.println(F(" us"));
+
+  /*  218 us son 500 kbps con 109 bits. Las bandas son anchas porque los
+   *  casos estan separados por factores de dos.
+   */
+  if (F > 160 && F < 330) {
     cristalMHz = 8;
     Serial.println(F("    -> CRISTAL DE 8 MHz. Coincide con DC-010."));
     Serial.println(F("       En el firmware: CNF1=0x00 CNF2=0x90 CNF3=0x02"));
-  } else if (t8 > 75 && t8 < 160) {
+  } else if (F > 75 && F < 160) {
     cristalMHz = 16;
     Serial.println(F("    -> CRISTAL DE 16 MHz  <<< OJO"));
     Serial.println(F("       DC-010 dice 8 MHz. Con la config de 8 el bus corre"));
