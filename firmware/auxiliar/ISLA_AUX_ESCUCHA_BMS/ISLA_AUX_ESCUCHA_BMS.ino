@@ -114,6 +114,7 @@ struct Visto {
 static Visto tabla[MAX_IDS];
 static uint8_t  nIds     = 0;
 static uint32_t nTramas  = 0;
+static uint16_t nDesbordes = 0;   /* veces que se perdio al menos una trama */
 static uint32_t tResumen = 0;
 static uint32_t tArranque = 0;
 
@@ -249,6 +250,34 @@ static void decodifica(uint16_t id, const uint8_t *d, uint8_t dlc)
       Serial.print((d[0] & 0x80) ? F("SI") : F("NO"));
       Serial.print(F("   descarga "));
       Serial.print((d[0] & 0x40) ? F("SI") : F("NO"));
+
+      /*  EL MOMENTO EXACTO EN QUE CAMBIAN LOS PERMISOS.
+       *
+       *  Es la medicion que paga el apagon. DC-030 dice que si el latido
+       *  `0x305` se calla, la bateria «considera el enlace muerto y cierra
+       *  los permisos» -- pero NO dice en cuanto tiempo, porque eso se
+       *  escribio antes de tener una bateria en la mesa. Ese plazo es el que
+       *  le falta a la regla, y se mide una sola vez: al desconectar el
+       *  inversor, cuando el latido deja de llegar.
+       *
+       *  Marcarlo a gritos en el renglon, en vez de dejarlo escondido entre
+       *  cientos de lineas iguales, es la diferencia entre tener el dato y
+       *  tener que buscarlo a ojo en el log despues.
+       */
+      {
+        static bool  hayPrevio = false;
+        static uint8_t previo  = 0;
+        const uint8_t ahora35C = (uint8_t)(d[0] & 0xC0);
+
+        if (hayPrevio && ahora35C != previo) {
+          Serial.print(F("   <<<<<< CAMBIARON LOS PERMISOS, de 0x"));
+          Serial.print(previo, HEX);
+          Serial.print(F(" a 0x"));
+          Serial.print(ahora35C, HEX);
+        }
+        previo = ahora35C;
+        hayPrevio = true;
+      }
       break;
 
     case 0x35E:
@@ -308,6 +337,16 @@ static void resumen(void)
   Serial.print(F("  ")); Serial.print(seg); Serial.print(F(" s de escucha, "));
   Serial.print(nTramas); Serial.print(F(" tramas, "));
   Serial.print(nIds); Serial.println(F(" identificadores distintos"));
+
+  /*  Lo primero que hay que saber de un registro: si esta completo. */
+  if (nDesbordes == 0) {
+    Serial.println(F("  registro COMPLETO: ningun desbordamiento"));
+  } else {
+    Serial.print(F("  !! INCOMPLETO: "));
+    Serial.print(nDesbordes);
+    Serial.println(F(" desbordamientos -- faltan tramas en el log"));
+  }
+
   Serial.println(F("   ID     veces   periodo ms (min/prom/max)"));
 
   for (uint8_t i = 0; i < nIds; i++) {
@@ -332,7 +371,14 @@ static void resumen(void)
 
 void setup()
 {
-  Serial.begin(115200);
+  /*  500 000 y no 115 200. Los seis mensajes de la bateria llegan en rafaga
+   *  y cada renglon son ~70 caracteres: a 115 200 eso son 6 ms por trama, mas
+   *  de lo que tarda en llegar la siguiente, y con solo dos buzones la
+   *  tercera se cae. A 500 000 baja a 1.4 ms y la rafaga cabe.
+   *
+   *  ⚠️ Ponga el monitor serial en 500000 o no vera mas que basura.
+   */
+  Serial.begin(500000);
   while (!Serial) { }
   delay(200);
 
@@ -417,6 +463,31 @@ void loop()
       Serial.print(' ');
     }
     decodifica(id, d, dlc);
+
+    /*  ¿SE ME ESCAPO ALGUNA?
+     *
+     *  Los seis mensajes de la bateria llegan en rafaga, uno tras otro en
+     *  pocos milisegundos. Solo hay DOS buzones de recepcion, asi que si
+     *  imprimir un renglon tarda mas que lo que falta para la siguiente
+     *  trama, la tercera se pierde y el log sale incompleto SIN DECIRLO.
+     *
+     *  En un tiro unico, saber que el registro esta completo vale tanto como
+     *  el registro. Los bits 6 y 7 de EFLG (RX0OVR y RX1OVR) quedan trabados
+     *  cuando eso pasa: se leen aqui, se gritan en el renglon donde ocurrio
+     *  y se limpian, para que el siguiente desbordamiento tambien se vea en
+     *  su sitio y no se confunda con el anterior.
+     */
+    {
+      const uint8_t eflg = mcp_lee(REG_EFLG);
+      if (eflg & 0xC0) {
+        nDesbordes++;
+        Serial.print(F("   <<<<<< SE PERDIO AL MENOS UNA TRAMA AQUI (EFLG=0x"));
+        Serial.print(eflg, HEX);
+        Serial.print(')');
+        mcp_escribe(REG_EFLG, 0x00);      /* los dos bits se limpian escribiendo 0 */
+      }
+    }
+
     Serial.println();
   }
 
