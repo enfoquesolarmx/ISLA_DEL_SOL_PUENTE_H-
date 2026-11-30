@@ -770,12 +770,26 @@ static void mide_tiempos(void)
   prueba_bloques();
   const uint32_t tPantalla = micros() - t0;
 
+  /*  ⚠️ `unsigned long`, y NO `unsigned int`. La primera version de esto
+   *  imprimia `(unsigned int)tPantalla` y reportaba 18 516 us para una
+   *  pantalla que de verdad tardaba 149 588: en AVR `unsigned int` es de 16
+   *  bits, y 149 588 modulo 65 536 da exactamente 18 516.
+   *
+   *  Lo que hace a este defecto peor que el de `colapso_meter` es que **el
+   *  compilador tenia la razon y yo lo calle**. `-Wconversion` habria avisado
+   *  del truncamiento; el cast explicito es precisamente la forma de decirle
+   *  «yo se lo que hago» para que deje de revisar. El cast ERA el defecto.
+   *
+   *  Y se descubrio nomas porque el mismo numero salia impreso dos veces, en
+   *  dos unidades, y las dos no cuadraban. Un instrumento que solo imprime
+   *  cada cosa una vez no tiene como contradecirse.
+   */
   Serial.print(F("  un caracter:           "));
-  Serial.print((unsigned int)tChar);         Serial.println(F(" us"));
+  Serial.print((unsigned long)tChar);        Serial.println(F(" us"));
   Serial.print(F("  una revision:          "));
-  Serial.print((unsigned int)tSano);         Serial.println(F(" us"));
+  Serial.print((unsigned long)tSano);        Serial.println(F(" us"));
   Serial.print(F("  una pantalla completa: "));
-  Serial.print((unsigned int)tPantalla);     Serial.println(F(" us"));
+  Serial.print((unsigned long)tPantalla);    Serial.println(F(" us"));
 
   /*  Carga del vigilante: una revision cada 100 ms = 100 000 us. */
   const uint16_t decimas = (uint16_t)(tSano / 100u);
@@ -786,7 +800,7 @@ static void mide_tiempos(void)
   Serial.println(F(" % del lazo"));
 
   Serial.print(F("  pintar la pantalla detiene el lazo "));
-  Serial.print((unsigned int)(tPantalla / 1000u));
+  Serial.print((unsigned long)(tPantalla / 1000u));
   Serial.println(F(" ms"));
   Serial.println(F("  (comparelo contra el latido de 500 ms de DC-010:"));
   Serial.println(F("   eso es lo que decide si el LCD cabe en el AUX)\n"));
