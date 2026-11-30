@@ -144,7 +144,27 @@
 #define PARTICIPAR   1            /* 1 = normal + latido;  0 = listen-only */
 #define LATIDO_MS    1000UL       /* 0x305 cada segundo, como pide DC-030  */
 
-#define MAX_IDS         20
+/*  ⚠️ ERA 20, Y 20 ERA EXACTAMENTE EL NUMERO EQUIVOCADO.
+ *
+ *  La bateria manda **21** identificadores. Con el tope en 20, el que llegaba
+ *  de ultimo se quedaba fuera de la tabla -- y como `anota()` devuelve «vale
+ *  la pena imprimir» para todo lo que no esta en la tabla, ese ID se imprimia
+ *  cada 2 s aunque su carga util no cambiara nunca. Ese renglon repitiendose
+ *  fue lo que delato el problema.
+ *
+ *  Peor: el resumen decia «20 identificadores distintos», que es el TOPE, no
+ *  la cuenta. **Un instrumento reportando su propio limite como si fuera una
+ *  medicion.** Esa es la clase de error que no se nota, porque el numero se ve
+ *  perfectamente razonable.
+ *
+ *  Se descubrio comparando dos corridas: en la del 30-nov a las 13:14 quedo
+ *  fuera `0x37B`, y en la de 13:20 quedo fuera `0x37E`, segun el orden de
+ *  llegada. La union de las dos da 21. Ninguna de las dos, por si sola, lo
+ *  habria dicho.
+ *
+ *  32 deja margen y el aviso de abajo avisa si algun dia no alcanza.
+ */
+#define MAX_IDS         32
 #define RESUMEN_MS   15000UL
 
 static SPISettings spiCfg(4000000, MSBFIRST, SPI_MODE0);
@@ -163,6 +183,7 @@ static Visto tabla[MAX_IDS];
 static uint8_t  nIds     = 0;
 static uint32_t nTramas  = 0;
 static uint16_t nDesbordes = 0;   /* veces que se perdio al menos una trama */
+static bool tablaLlena = false;   /* llegaron mas IDs de los que caben      */
 static uint32_t tResumen = 0;
 static uint32_t tArranque = 0;
 
@@ -423,26 +444,27 @@ static void decodifica(uint16_t id, const uint8_t *d, uint8_t dlc)
       Serial.print(F("\"   [DEDUCIDO]"));
       break;
 
-    case 0x35A:
-      /*  Alarmas y avisos, DOS BITS por concepto: 01 = activo, 10 = sano,
-       *  00 = sin informacion.
-       *  PRUEBA: salio 0xAA = 10 10 10 10, o sea sano cuatro veces, y
-       *  `0x359` reporta cero protecciones y cero alarmas. Cuadra.
-       *  ⚠️ Las fuentes se contradicen en si 01 es activo o sano. Se anota
-       *  en vez de elegir, como ya se hizo con el signo de `0x351`.
+    case 0x35A: case 0x37A: case 0x37C:
+      /*  Banderas de dos bits por concepto, muy probablemente 10 = sano.
+       *
+       *  PRUEBA de que son banderas de salud: salio `AA AA AA 02 ...`, o sea
+       *  el mismo patron repetido, y `0x359` reporta cero protecciones y cero
+       *  alarmas. Cuadra.
+       *
+       *  ⚠️ LO QUE **NO** SE SOSTIENE: el reparto 4 bytes de alarmas + 4 de
+       *  avisos que puse primero. Estos TRES identificadores llevan la carga
+       *  util IDENTICA byte por byte, lo cual apunta a la misma estructura
+       *  repetida por alcance --el banco y cada modulo-- y con los dos
+       *  modulos sanos salen iguales. Si el reparto fuera 4+4, los cuatro
+       *  bytes de «avisos» en cero mientras los de «alarmas» traen 0xAAAAAA02
+       *  seria raro.
+       *
+       *  Asi que se imprime CRUDO y no se inventa el reparto. Para resolverlo
+       *  hace falta una bateria con una alarma de verdad, y no la hay.
        */
       if (dlc < 8) break;
-      Serial.print(F("  | alarmas 0x"));
-      for (uint8_t i = 0; i < 4; i++) {
-        if (d[i] < 0x10) Serial.print('0');
-        Serial.print(d[i], HEX);
-      }
-      Serial.print(F("  avisos 0x"));
-      for (uint8_t i = 4; i < 8; i++) {
-        if (d[i] < 0x10) Serial.print('0');
-        Serial.print(d[i], HEX);
-      }
-      Serial.print(F("   (0xAA.. = sano)   [DEDUCIDO]"));
+      Serial.print(F("  | banderas de salud (10 = sano, patron 0xAA)"));
+      Serial.print(F("   [DEDUCIDO; el reparto de campos SIN CONFIRMAR]"));
       break;
 
     case 0x374: case 0x375: case 0x376: case 0x377:
@@ -481,7 +503,7 @@ static bool anota(uint16_t id, const uint8_t *d, uint8_t dlc, uint32_t ahora)
   for (i = 0; i < nIds; i++) if (tabla[i].id == id) break;
 
   if (i == nIds) {
-    if (nIds >= MAX_IDS) return true;   /* desconocido de sobra: imprimalo */
+    if (nIds >= MAX_IDS) { tablaLlena = true; return true; }
     nIds++;
     vale = true;                        /* primera vez que se ve este ID   */
     tabla[i].id     = id;
@@ -551,6 +573,18 @@ static void resumen(void)
   Serial.print(F("  ")); Serial.print(seg); Serial.print(F(" s de escucha, "));
   Serial.print(nTramas); Serial.print(F(" tramas, "));
   Serial.print(nIds); Serial.println(F(" identificadores distintos"));
+
+  /*  Un instrumento tiene que decir cuando se queda corto, o su limite se
+   *  confunde con una medicion. Esto ya paso: con el tope en 20 el resumen
+   *  reportaba 20 y la bateria mandaba 21.
+   */
+  if (tablaLlena) {
+    Serial.print(F("  !! TABLA LLENA en "));
+    Serial.print(MAX_IDS);
+    Serial.println(F(": hay MAS IDs de los que caben."));
+    Serial.println(F("     La cuenta de arriba es el TOPE, no la verdad."));
+  }
+
 
 #if PARTICIPAR
   Serial.print(F("  latidos 0x305 enviados: "));
