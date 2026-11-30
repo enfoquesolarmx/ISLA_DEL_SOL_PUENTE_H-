@@ -6814,6 +6814,17 @@
 		)
 		(uuid "62254af5-6cb2-4f43-9205-5ad46a275a0c")
 	)
+	(text "TERMINACIÓN 120 Ω: JUMPER J1 DEL MÓDULO MCP2515, \nPUESTO (esta tarjeta es un extremo del bus)"
+		(exclude_from_sim no)
+		(at 17.526 270.764 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "63c056b6-8240-4087-a4d4-53af799c4b06")
+	)
 	(text "CORTE DEL PWM POR HARDWARE (DC-014) Y P9 (DC-011)"
 		(exclude_from_sim no)
 		(at 227.076 25.654 0)
@@ -6826,7 +6837,7 @@
 	)
 	(text "CAN CON EL BMS (MCP2515 + RJ45)"
 		(exclude_from_sim no)
-		(at 46.355 268.59 0)
+		(at 45.974 266.7 0)
 		(effects
 			(font
 				(size 2.032 2.032)
@@ -10494,30 +10505,6 @@
 		(uuid "239c1fbd-5a48-457b-b8ea-e58c540cc8cb")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 421.64 223.377 90)
-			(hide yes)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
-			)
-		)
-	)
-	(global_label "GND"
-		(shape input)
-		(at 52.07 281.94 90)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "2532b28c-2dbe-4ac2-8098-c2c523cf4456")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 52.07 275.084 90)
 			(hide yes)
 			(show_name no)
 			(do_not_autoplace no)
@@ -26814,7 +26801,7 @@
 				(justify left)
 			)
 		)
-		(property "Value" "47k"
+		(property "Value" "1k"
 			(at 170.18 200.66 0)
 			(show_name no)
 			(do_not_autoplace no)
