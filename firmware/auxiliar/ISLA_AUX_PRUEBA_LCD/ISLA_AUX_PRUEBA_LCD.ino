@@ -732,6 +732,66 @@ static void reporta(void)
   Serial.println(F("   haciendo su trabajo y el cable es el culpable)\n"));
 }
 
+/* ===========================================================================
+ *  EL CRONOMETRO -- ¿CUANTO CUESTA ESTO?
+ *
+ *  El costo en flash y RAM se mide compilando. El costo en TIEMPO no: depende
+ *  de cuanto tarda de verdad una transferencia de I2C en este fierro, con
+ *  este cable y estos resistores. Asi que se mide aqui y se deja de suponer.
+ *
+ *  Lo que importa saber:
+ *    - **un caracter**: es la unidad de todo lo demas
+ *    - **una revision**: multiplicada por 10 veces por segundo, es la carga
+ *      que el vigilante le cobra al AUX
+ *    - **una pantalla completa**: es el peor rato que el lazo del AUX se
+ *      queda detenido pintando, y eso hay que compararlo contra el latido de
+ *      500 ms de DC-010
+ * =========================================================================== */
+
+static void mide_tiempos(void)
+{
+  Serial.println(F("\n  --- cronometro ---"));
+
+  /*  Un caracter. Se mide el promedio de 20 para que el reloj de micros(),
+   *  que avanza de 4 en 4 us, no se coma la medicion.
+   */
+  lcd_cursor(0, 0);
+  uint32_t t0 = micros();
+  for (uint8_t i = 0; i < 20; i++) lcd_dato('8');
+  const uint32_t tChar = (micros() - t0) / 20u;
+
+  /*  Una revision del vigilante. */
+  t0 = micros();
+  (void)lcd_sano();
+  const uint32_t tSano = micros() - t0;
+
+  /*  Una pantalla completa: 80 caracteres mas el borrado. */
+  t0 = micros();
+  prueba_bloques();
+  const uint32_t tPantalla = micros() - t0;
+
+  Serial.print(F("  un caracter:           "));
+  Serial.print((unsigned int)tChar);         Serial.println(F(" us"));
+  Serial.print(F("  una revision:          "));
+  Serial.print((unsigned int)tSano);         Serial.println(F(" us"));
+  Serial.print(F("  una pantalla completa: "));
+  Serial.print((unsigned int)tPantalla);     Serial.println(F(" us"));
+
+  /*  Carga del vigilante: una revision cada 100 ms = 100 000 us. */
+  const uint16_t decimas = (uint16_t)(tSano / 100u);
+  Serial.print(F("\n  carga del vigilante (1 revision/100 ms): "));
+  Serial.print((unsigned int)(decimas / 10u));
+  Serial.print('.');
+  Serial.print((unsigned int)(decimas % 10u));
+  Serial.println(F(" % del lazo"));
+
+  Serial.print(F("  pintar la pantalla detiene el lazo "));
+  Serial.print((unsigned int)(tPantalla / 1000u));
+  Serial.println(F(" ms"));
+  Serial.println(F("  (comparelo contra el latido de 500 ms de DC-010:"));
+  Serial.println(F("   eso es lo que decide si el LCD cabe en el AUX)\n"));
+}
+
 /*  Teclas. La importante es la X.
  *
  *  Un arreglo que uno no puede romper a proposito no esta demostrado, nomas
@@ -760,6 +820,11 @@ static void atiende_teclas(uint8_t p)
 
     case 'e': case 'E':
       reporta();
+      break;
+
+    case 't': case 'T':
+      mide_tiempos();
+      repinta(p);
       break;
 
     default:
@@ -841,6 +906,7 @@ void setup()
   Serial.println(F("\n  Teclas:  X = romper a proposito (media palabra)"));
   Serial.println(F("           R = resincronizar a mano"));
   Serial.println(F("           E = ver la cuenta"));
+  Serial.println(F("           T = cronometrar (cuanto cuesta esto)"));
 
   Serial.println(F("\n  !! Si no ve NADA: el potenciometro del adaptador, de"));
   Serial.println(F("     tope a tope. Es la causa numero uno, y mas en un"));
