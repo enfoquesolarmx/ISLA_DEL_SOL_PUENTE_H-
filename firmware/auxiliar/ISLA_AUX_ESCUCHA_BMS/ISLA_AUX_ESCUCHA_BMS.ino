@@ -278,6 +278,14 @@ static void decodifica(uint16_t id, const uint8_t *d, uint8_t dlc)
       Serial.print(F(" V   I carga max ")); bms_dec(bms_u16(d + 2), 10);
       Serial.print(F(" A   I descarga max ")); bms_dec(bms_u16(d + 4), 10);
       Serial.print(F(" A"));
+      /*  EL CUARTO CAMPO, que DC-030 no traia. En la captura del 30-nov
+       *  salio `C2 01` = 450 = 45.0 V: el voltaje MINIMO de descarga, el
+       *  piso que la bateria pide respetar. Es el companero del primero.
+       */
+      if (dlc >= 8) {
+        Serial.print(F("   V descarga min ")); bms_dec(bms_u16(d + 6), 10);
+        Serial.print(F(" V"));
+      }
       break;
 
     case 0x355:
@@ -346,6 +354,106 @@ static void decodifica(uint16_t id, const uint8_t *d, uint8_t dlc)
 
     case 0x305:
       Serial.print(F("  | <<< DEL INVERSOR (latido de DC-030)"));
+      break;
+
+    /* ===================================================================
+     *  LOS QUE DC-030 NO TRAIA
+     *
+     *  La captura del 30-nov saco 20 identificadores, no 6. DC-030 se
+     *  escribio del documento del protocolo PYLON LV, que cubre lo minimo
+     *  para que un inversor funcione. La bateria manda bastante mas, y
+     *  cuatro de esos sobran de utiles -- sobre todo `0x373`, que trae el
+     *  desbalance entre celdas, algo que NINGUN sensor nuestro puede ver.
+     *
+     *  Lo que sigue se derivo de los datos crudos del 30-nov cruzados con
+     *  el mapa publico del protocolo. Va marcado como DEDUCIDO, no como
+     *  especificado: la prueba de cada uno es que el numero cuadra con otro
+     *  mensaje que si esta documentado.
+     * =================================================================== */
+
+    case 0x373:
+      /*  Celdas: minima y maxima en mV, minima y maxima en kelvin.
+       *  PRUEBA: 294 K y 295 K = 20.9 y 21.9 gC, y `0x356` reporta 21.6 gC
+       *  de promedio. Cuadra.
+       */
+      if (dlc < 8) break;
+      Serial.print(F("  | celda min ")); Serial.print(bms_u16(d));
+      Serial.print(F(" mV   max ")); Serial.print(bms_u16(d + 2));
+      Serial.print(F(" mV   DESBALANCE "));
+      Serial.print((int)(bms_u16(d + 2) - bms_u16(d)));
+      Serial.print(F(" mV   T "));
+      Serial.print((int)(bms_u16(d + 4) - 273));
+      Serial.print(F(" a "));
+      Serial.print((int)(bms_u16(d + 6) - 273));
+      Serial.print(F(" gC   [DEDUCIDO]"));
+      break;
+
+    case 0x379:
+      /*  Capacidad instalada en Ah.
+       *  PRUEBA: salio 200, y son dos FB-L-5.12 de 100 Ah. Y `0x359` dice
+       *  "modulos 2". Cuadra.
+       */
+      if (dlc < 2) break;
+      Serial.print(F("  | capacidad instalada "));
+      Serial.print(bms_u16(d));
+      Serial.print(F(" Ah   [DEDUCIDO]"));
+      break;
+
+    case 0x372:
+      /*  Cuenta de modulos: en linea, bloqueando carga, bloqueando
+       *  descarga, fuera de linea.
+       *  PRUEBA: 2 en linea y 0 en los otros tres, igual que `0x359`.
+       */
+      if (dlc < 8) break;
+      Serial.print(F("  | modulos: "));
+      Serial.print(bms_u16(d));      Serial.print(F(" en linea, "));
+      Serial.print(bms_u16(d + 2));  Serial.print(F(" bloquean carga, "));
+      Serial.print(bms_u16(d + 4));  Serial.print(F(" bloquean descarga, "));
+      Serial.print(bms_u16(d + 6));  Serial.print(F(" fuera   [DEDUCIDO]"));
+      break;
+
+    case 0x382:
+      /*  Modelo, en ASCII. Salio "UF5000" -- y por eso el pinout del RJ45
+       *  del manual de la US5000 era el documento correcto: la bateria
+       *  declara ella misma su familia.
+       */
+      Serial.print(F("  | modelo \""));
+      for (uint8_t i = 0; i < dlc; i++)
+        if (d[i] >= 32 && d[i] < 127) Serial.print((char)d[i]);
+      Serial.print(F("\"   [DEDUCIDO]"));
+      break;
+
+    case 0x35A:
+      /*  Alarmas y avisos, DOS BITS por concepto: 01 = activo, 10 = sano,
+       *  00 = sin informacion.
+       *  PRUEBA: salio 0xAA = 10 10 10 10, o sea sano cuatro veces, y
+       *  `0x359` reporta cero protecciones y cero alarmas. Cuadra.
+       *  ⚠️ Las fuentes se contradicen en si 01 es activo o sano. Se anota
+       *  en vez de elegir, como ya se hizo con el signo de `0x351`.
+       */
+      if (dlc < 8) break;
+      Serial.print(F("  | alarmas 0x"));
+      for (uint8_t i = 0; i < 4; i++) {
+        if (d[i] < 0x10) Serial.print('0');
+        Serial.print(d[i], HEX);
+      }
+      Serial.print(F("  avisos 0x"));
+      for (uint8_t i = 4; i < 8; i++) {
+        if (d[i] < 0x10) Serial.print('0');
+        Serial.print(d[i], HEX);
+      }
+      Serial.print(F("   (0xAA.. = sano)   [DEDUCIDO]"));
+      break;
+
+    case 0x374: case 0x375: case 0x376: case 0x377:
+      /*  Cadenas ASCII cortas: "0101", "0102". Numero de serie o
+       *  identificador del modulo que reporta la celda minima y maxima.
+       *  Se imprime crudo y como texto; no se interpreta de mas.
+       */
+      Serial.print(F("  | texto \""));
+      for (uint8_t i = 0; i < dlc; i++)
+        if (d[i] >= 32 && d[i] < 127) Serial.print((char)d[i]);
+      Serial.print(F("\"   [SIN CONFIRMAR]"));
       break;
 
     default:
@@ -577,7 +685,27 @@ void loop()
     uint8_t cab[5], d[8];
     mcp_lee_n(base, cab, 5);
     mcp_lee_n((uint8_t)(base + 5), d, 8);
-    mcp_escribe(REG_CANINTF, 0x00);
+
+    /*  ⚠️ SOLO el bit del buzon que se acaba de leer.
+     *
+     *  Antes aqui iba `mcp_escribe(REG_CANINTF, 0x00)`, que borra TODAS las
+     *  banderas -- incluida la del OTRO buzon. Si una trama entraba en RXB1
+     *  entre el `mcp_estado()` de arriba y este borrado, su bandera quedaba
+     *  limpia con el buzon LLENO: el lazo ya nunca lo miraba, y la siguiente
+     *  trama se perdia por desbordamiento.
+     *
+     *  Eso explica los 55 desbordamientos de la captura del 30-nov con solo
+     *  747 tramas y EFLG=0x0 en cada resumen: no era saturacion --a 8
+     *  tramas/s no hay nada que saturar-- era esta carrera, una o dos veces
+     *  por rafaga. El dato se salvo porque todo se repite cada 2 s, pero en
+     *  el firmware de verdad perder un `0x35C` es perder un cambio de
+     *  permiso.
+     *
+     *  Lo cazo la propia autoverificacion: el contador decia INCOMPLETO
+     *  mientras el registro de errores decia que todo estaba bien. Dos
+     *  numeros que no cuadran, otra vez.
+     */
+    mcp_modifica(REG_CANINTF, (uint8_t)(buzon ? 0x02 : 0x01), 0x00);
 
     const uint16_t id  = ((uint16_t)cab[0] << 3) | (cab[1] >> 5);
     const uint8_t  dlc = cab[4] & 0x0F;
