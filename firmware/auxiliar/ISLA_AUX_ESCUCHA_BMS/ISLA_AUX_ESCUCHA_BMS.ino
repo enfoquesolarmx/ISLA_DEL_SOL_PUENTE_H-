@@ -467,15 +467,50 @@ static void decodifica(uint16_t id, const uint8_t *d, uint8_t dlc)
       Serial.print(F("   [DEDUCIDO; el reparto de campos SIN CONFIRMAR]"));
       break;
 
+    /* ===================================================================
+     *  0x374..0x377 -- ¿DE CUAL BATERIA ES ESA CELDA?
+     *
+     *  `0x373` da los VALORES: la celda mas baja, la mas alta, la mas fria y
+     *  la mas caliente de todo el banco. Pero no dice DONDE estan, y con dos
+     *  modulos en paralelo eso es justo lo que uno quiere saber.
+     *
+     *  Lo dice esta familia de cuatro, que son las cadenas ASCII que estaban
+     *  marcadas como desconocidas:
+     *
+     *      0x374  "0102"   donde esta la celda de MENOR voltaje
+     *      0x375  "0101"   donde esta la de MAYOR voltaje
+     *      0x376  "0102"   donde esta la mas FRIA
+     *      0x377  "0101"   donde esta la mas CALIENTE
+     *
+     *  `0x373` trae el dato y estos cuatro traen su direccion. Van en pares.
+     *
+     *  LA PRUEBA de que son ubicaciones y no numeros de serie: el de minimo y
+     *  el de maximo apuntan a sitios DISTINTOS ("0102" contra "0101"). Un
+     *  numero de serie del modulo que reporta saldria igual en los cuatro.
+     *
+     *  ⚠️ EL FORMATO SIGUE SIN CONFIRMAR. Cuatro digitos que se leen natural
+     *  como dos campos de dos: modulo y celda. Pero en esta captura los
+     *  cuatro apuntan al modulo "01", y el "02" nunca aparece como modulo --
+     *  asi que tambien podria ser un indice corrido de celda, o modulo y
+     *  celda al reves.
+     *
+     *  COMO SE RESUELVE, y no cuesta un apagon: estas cadenas CAMBIAN cuando
+     *  cambia que celda es la extrema. En reposo no se mueven. Dejando correr
+     *  el sniffer durante una CARGA, el desbalance se reacomoda y los campos
+     *  van a moverse: si el primer par cambia alguna vez, es el modulo; si
+     *  solo se mueve el segundo, el modulo es el primero y estamos viendo un
+     *  pack donde las dos extremas viven en el mismo modulo.
+     * =================================================================== */
     case 0x374: case 0x375: case 0x376: case 0x377:
-      /*  Cadenas ASCII cortas: "0101", "0102". Numero de serie o
-       *  identificador del modulo que reporta la celda minima y maxima.
-       *  Se imprime crudo y como texto; no se interpreta de mas.
-       */
-      Serial.print(F("  | texto \""));
+      Serial.print(F("  | ubicacion de la celda "));
+      if      (id == 0x374) Serial.print(F("de MENOR voltaje"));
+      else if (id == 0x375) Serial.print(F("de MAYOR voltaje"));
+      else if (id == 0x376) Serial.print(F("mas FRIA"));
+      else                  Serial.print(F("mas CALIENTE"));
+      Serial.print(F(": \""));
       for (uint8_t i = 0; i < dlc; i++)
         if (d[i] >= 32 && d[i] < 127) Serial.print((char)d[i]);
-      Serial.print(F("\"   [SIN CONFIRMAR]"));
+      Serial.print(F("\"   [DEDUCIDO; formato SIN CONFIRMAR]"));
       break;
 
     default:
@@ -565,6 +600,78 @@ static void manda_latido(void)
 }
 #endif
 
+static const Visto *busca(uint16_t id)
+{
+  for (uint8_t i = 0; i < nIds; i++) if (tabla[i].id == id) return &tabla[i];
+  return (const Visto *)0;
+}
+
+static void texto_de(const Visto *v)
+{
+  if (!v) { Serial.print(F("?")); return; }
+  Serial.print('"');
+  for (uint8_t i = 0; i < v->dlc; i++)
+    if (v->d[i] >= 32 && v->d[i] < 127) Serial.print((char)v->d[i]);
+  Serial.print('"');
+}
+
+/*  EL VALOR JUNTO CON SU UBICACION, en un solo bloque.
+ *
+ *  `0x373` trae los valores y `0x374..0x377` las ubicaciones, en cinco
+ *  mensajes distintos que llegan en momentos distintos. Cruzarlos a mano en un
+ *  log de cientos de renglones es trabajo que la maquina debe hacer.
+ *
+ *  Un dato sin su ubicacion es media medicion: "hay una celda a 3463 mV" no
+ *  sirve para nada si no se sabe cual es.
+ */
+static void resumen_celdas(void)
+{
+  const Visto *v = busca(0x373);
+  if (!v || v->dlc < 8) return;
+
+  const uint16_t vmin = (uint16_t)(v->d[0] | ((uint16_t)v->d[1] << 8));
+  const uint16_t vmax = (uint16_t)(v->d[2] | ((uint16_t)v->d[3] << 8));
+  const uint16_t tmin = (uint16_t)(v->d[4] | ((uint16_t)v->d[5] << 8));
+  const uint16_t tmax = (uint16_t)(v->d[6] | ((uint16_t)v->d[7] << 8));
+
+  Serial.println(F("\n  --- celdas: el valor Y donde esta ---"));
+
+  Serial.print(F("  mas baja     ")); Serial.print(vmin);
+  Serial.print(F(" mV   en ")); texto_de(busca(0x374)); Serial.println();
+
+  Serial.print(F("  mas alta     ")); Serial.print(vmax);
+  Serial.print(F(" mV   en ")); texto_de(busca(0x375)); Serial.println();
+
+  Serial.print(F("  DESBALANCE   "));
+  Serial.print((int)(vmax - vmin)); Serial.println(F(" mV"));
+
+  Serial.print(F("  mas fria     ")); Serial.print((int)(tmin - 273));
+  Serial.print(F(" gC     en ")); texto_de(busca(0x376)); Serial.println();
+
+  Serial.print(F("  mas caliente ")); Serial.print((int)(tmax - 273));
+  Serial.print(F(" gC     en ")); texto_de(busca(0x377)); Serial.println();
+
+  /*  La prueba cruzada que valida el decodificador de 0x373: las celdas por
+   *  16 tienen que ENCERRAR el voltaje del banco que reporta 0x356. Si algun
+   *  dia no lo encierran, el decodificador esta mal o el pack no es 16S.
+   */
+  const Visto *b = busca(0x356);
+  if (b && b->dlc >= 2) {
+    const uint16_t banco = (uint16_t)(b->d[0] | ((uint16_t)b->d[1] << 8));
+    Serial.print(F("  prueba 16S:  "));
+    Serial.print((uint32_t)vmin * 16UL / 1000UL); Serial.print('.');
+    Serial.print(((uint32_t)vmin * 16UL / 10UL) % 100UL);
+    Serial.print(F(" <= "));
+    Serial.print(banco / 100U); Serial.print('.');
+    if (banco % 100U < 10) Serial.print('0');
+    Serial.print(banco % 100U);
+    Serial.print(F(" <= "));
+    Serial.print((uint32_t)vmax * 16UL / 1000UL); Serial.print('.');
+    Serial.print(((uint32_t)vmax * 16UL / 10UL) % 100UL);
+    Serial.println(F(" V"));
+  }
+}
+
 static void resumen(void)
 {
   const uint32_t seg = (millis() - tArranque) / 1000UL;
@@ -628,6 +735,9 @@ static void resumen(void)
   Serial.print(F("  TEC=")); Serial.print(mcp_lee(REG_TEC));
   Serial.print(F(" REC=")); Serial.print(mcp_lee(REG_REC));
   Serial.print(F(" EFLG=0x")); Serial.println(mcp_lee(REG_EFLG), HEX);
+
+  resumen_celdas();
+
   Serial.println(F("=========================================\n"));
 }
 
