@@ -64,6 +64,7 @@ Las decisiones de este documento **pueden criticarse**, y deben hacerlo: si algu
 | [DC-035](#dc-035-el-enganche-de-fase-con-la-red-la-perilla-es-el-top-de-la-portadora-y-la-fase-se-mide-contra-nuestro-propio-ciclo) | El enganche de fase con la red: la perilla es el TOP de la portadora | Control | 2026-11-29 | Vigente (medido en banco) |
 | [DC-036](#dc-036-la-red-caída-se-detecta-por-amplitud-en-75-ms-y-la-lección-del-instrumento) | La red caída se detecta por amplitud en 7.5 ms, y la lección del instrumento | Control | 2026-11-29 | Vigente (medido en banco) |
 | [DC-037](#dc-037-lo-que-el-bms-manda-por-can-y-lo-que-no-el-censo-completo-y-dos-correcciones-a-dc-030) | Lo que el BMS manda por CAN y lo que no: el censo completo, y dos correcciones a DC-030 | Control | 2026-11-30 | Vigente (medido en una batería real) |
+| [DC-038](#dc-038-la-resistencia-del-cable-de-batería-sale-gratis-de-dos-voltímetros-y-es-una-advertencia-de-mantenimiento--no-una-protección) | La resistencia del cable de batería sale gratis de dos voltímetros: advertencia de mantenimiento | Control | 2026-11-30 | Vigente (por implementar; **sólo con BMS por CAN**) |
 | [Críticas esperadas](#críticas-esperadas-y-preguntas-abiertas) | Lo que sabemos que se puede discutir | — | 2026-11-06 | Abierto |
 
 ---
@@ -3192,6 +3193,163 @@ Eso no era obvio y se verificó antes: con el multímetro, `H−GND = 3.19 V`, `
 - 📌 **El LuxPower se apaga al perder el BMS.** Nosotros no: la ventana de voltaje de DC-008 queda como respaldo, y esa decisión acaba de validarse con un apagón.
 
 **Referencias:** [DC-008](#dc-008-tablero-de-diagnóstico-de-la-alimentación-led-test-points-y-valores-de-referencia), [DC-010](#dc-010-reparto-de-tareas-entre-los-dos-atmega-enlace-i2c-con-latido-y-can-para-el-bms), [DC-027](#dc-027-el-enlace-i2c-al-revés-el-crítico-es-maestro-del-bus-y-maestro-del-bus-no-es-quien-manda), [DC-030](#dc-030-el-enlace-can-con-el-bms-la-batería-es-la-autoridad-sobre-los-límites-y-nosotros-nada-más-latimos). Fuente externa: manual de instalación de la **Pylontech US5000 / US5000B**, definición de pines del RJ45. Capturas crudas y los sketches en `firmware/auxiliar/ISLA_AUX_ESCUCHA_BMS/`.
+
+---
+
+## DC-038. La resistencia del cable de batería sale gratis de dos voltímetros, y es una advertencia de mantenimiento — no una protección
+
+> Medimos el voltaje de la batería **dos veces**, con instrumentos independientes: nuestro ADC en A3 y el `0x356` del BMS. A corriente cero la diferencia es **nuestro error de calibración**; con corriente, la pendiente es **la resistencia del camino de potencia**. Dos incógnitas que se separan solas porque viven a corrientes distintas. Y de ahí sale lo que de verdad le importa a quien tiene la casa: **cuántos watts se están quemando en una zapata floja.**
+
+**Estado: vigente (V1), pendiente de implementar y con una condición de hardware sin verificar.** Escrita el 30 de noviembre de 2026, el mismo día que [DC-037](#dc-037-lo-que-el-bms-manda-por-can-y-lo-que-no-el-censo-completo-y-dos-correcciones-a-dc-030) dejó el protocolo del BMS medido en fierro real. La idea de aprovechar la redundancia para esto es del usuario.
+
+### ⚠️ Alcance: sólo con BMS por CAN validado por la Isla del Sol
+
+**Este módulo aplica únicamente a sistemas con batería de BMS por CAN cuyo protocolo haya sido validado por la Isla del Sol.** Hoy eso significa la familia Pylontech de baja tensión, medida en banco el 30 de noviembre de 2026 ([DC-037](#dc-037-lo-que-el-bms-manda-por-can-y-lo-que-no-el-censo-completo-y-dos-correcciones-a-dc-030)).
+
+**No aplica a plomo-ácido ni a AGM**, y la razón es estructural, no de software: el método necesita **dos voltímetros independientes** —el nuestro en A3 y el de la batería en `0x356`— y sin BMS queda uno solo. Un solo voltímetro no puede medir una caída. Tampoco aplica a una batería de litio cuyo BMS hable un protocolo que no hayamos censado: el protocolo en papel se parece entre marcas, pero el **pinout** y los identificadores extendidos no están garantizados, y la regla de [DC-010](#dc-010-reparto-de-tareas-entre-los-dos-atmega-enlace-i2c-con-latido-y-can-para-el-bms) sigue en pie — antes de conectar otra marca se revisa el manual de su puerto CAN.
+
+📌 **Y lo que no se promete aquí, para que quede claro que no se olvidó:** con plomo o AGM el AUX todavía tiene voltaje (`bateriaDv` por el I2C) y corriente DC (`I_OUT` en su A0), así que **la pendiente se puede medir igual** — pero lo que sale es la **resistencia total de la fuente**, cable **más** resistencia interna de la batería, sin forma de separarlas desde un solo punto. Para plomo eso es menos malo de lo que suena, porque la resistencia interna subiendo **es** la forma en que se muere un banco de plomo. **Esa variante no es parte de esta entrada** y necesita la suya: cambia el texto de la advertencia, cambia lo que el técnico tiene que ir a revisar, y no puede atribuir.
+
+La base sigue siendo la ventana de voltaje de [DC-008](#dc-008-tablero-de-diagnóstico-de-la-alimentación-led-test-points-y-valores-de-referencia) —42 a 64 V en plomo—, que **no es un modo degradado: es el piso sobre el que todo esto se suma.**
+
+### De dónde sale, y por qué no cuesta un solo componente
+
+| fuente | resolución | de quién |
+| --- | --- | --- |
+| **A3 por ADC** | 0.1 V (`bateriaDv`) | nuestra, con su divisor y su calibración |
+| **CAN `0x356`** | **0.01 V** | del BMS, con sus propios sensores |
+| **corriente** | 0.1 A | del BMS, en el mismo `0x356` |
+
+```
+ΔV = V_BMS − V_A3 = offset + I · R
+```
+
+**El AUX ya tiene las tres.** El CAN lo recibe él, y `bateriaDv` viaja en los bytes 12 y 13 de la foto del I2C ([DC-027](#dc-027-el-enlace-i2c-al-revés-el-crítico-es-maestro-del-bus-y-maestro-del-bus-no-es-quien-manda)). No hace falta cablear nada ni cambiar el protocolo.
+
+**Y las dos incógnitas no se contaminan:** la calibración se saca donde la resistencia no existe (corriente cero) y la resistencia se saca de una pendiente donde el desplazamiento se cancela. Para la pendiente **no hace falta exactitud absoluta** —que es justo lo que menos nos consta del canal de A3— sólo que el ADC sea **lineal**.
+
+### Corre en el AUX, no en el CRÍTICO
+
+**Este módulo vive en el AUXILIAR**, junto con la lectura del BMS y el LCD por I2C. No es una preferencia de reparto: hay tres razones que lo clavan ahí.
+
+**1. El AUX es el único que tiene los tres números.** El CAN lo recibe él, y `bateriaDv` le llega del CRÍTICO en la foto del I2C. El CRÍTICO no ve el CAN.
+
+**2. La escritura de EEPROM lo prohíbe en el CRÍTICO.** Guardar la línea base es una escritura de EEPROM, y en el AVR **cada escritura detiene la CPU unos 3.4 ms**. Dentro del CRÍTICO eso son **más de ochenta periodos de portadora** perdidos de un golpe — la onda se rompe. En el AUX no le estorba a nadie.
+
+**3. [DC-010](#dc-010-reparto-de-tareas-entre-los-dos-atmega-enlace-i2c-con-latido-y-can-para-el-bms) ya lo había decidido:** el CRÍTICO es para lo que tiene que ocurrir **dentro del periodo de la portadora de 24 kHz**, y el AUX para lo que no es tiempo real. Un promedio que tarda días, con escrituras a EEPROM y una chicharra que suena, es el ejemplo de libro de lo segundo.
+
+📌 Y la consecuencia práctica: **si el AUX se cuelga, esta función se pierde y no pasa nada más.** La onda sigue y el CRÍTICO se protege solo. Es exactamente el reparto que DC-010 buscaba, y es la razón por la que esta advertencia puede existir sin agregar un modo de falla.
+
+### Lo que esto previene, y lo que no
+
+**Previene** una falla **resistiva que se desarrolla despacio**: una zapata que se afloja con los ciclos térmicos, un terminal que se corroe, un cable subdimensionado. Son las comunes en instalación de trinchera, tardan meses, y se detectan **a corriente normal de operación** sin esperar ninguna falla.
+
+**No ve:**
+
+| no ve | por qué |
+| --- | --- |
+| nada **fuera** del tramo entre el sensado del BMS y el de A3 | el lado de CA completo, el cable a las cargas, lo de adentro del pack |
+| un camino **sin corriente** | es una medición I²R: sin corriente no hay señal |
+| un **arco** | es intermitente y de alta impedancia; un promedio de voltaje no lo ve. Ése es otro detector |
+| un **corto** | ahí no protege esto: protege el **fusible clase T pegado al borne**, porque un arco en DC no se apaga solo |
+
+⚠️ **Entonces, dicho sin adornos y así debe quedar en el manual: es una advertencia de mantenimiento que puede prevenir una falla térmica lenta. NO es un dispositivo de protección contra incendio.** Esa distinción no es trámite: si alguien cree que el inversor le va a avisar, puede dejar de apretar las zapatas.
+
+### No tiene autoridad, y eso no se negocia
+
+**La comparación reporta. No actúa.**
+
+[DC-010](#dc-010-reparto-de-tareas-entre-los-dos-atmega-enlace-i2c-con-latido-y-can-para-el-bms) y [DC-030](#dc-030-el-enlace-can-con-el-bms-la-batería-es-la-autoridad-sobre-los-límites-y-nosotros-nada-más-latimos) son explícitos: el CRÍTICO se protege **con su propia lectura**, nunca con el enlace. Si esta comparación pudiera deshabilitar, recortar o disparar algo, **un fallo del CAN se convertiría en un fallo de la protección** — exactamente el acoplamiento que esas dos entradas prohíben. Si algún día se le diera autoridad, que sólo pueda mover el sistema al lado **más** seguro, nunca al menos.
+
+### El umbral: contra su propia línea base, y el cobre deja margen de sobra
+
+Un umbral absoluto es flojo, porque 6 mΩ puede ser normal con cable largo y alarmante con cable corto. Lo sensible es la **deriva contra sí misma**:
+
+1. **Al poner en marcha**, con todo nuevo y apretado al par, se mide `R` y se guarda en la **EEPROM**.
+2. De ahí en adelante se compara **contra esa línea base**, no contra un número de tabla.
+
+La objeción obvia es la temperatura: el cobre sube **0.393 % por °C**, así que un cable sano caliente lee más. Con números:
+
+| efecto | cuánto mueve `R` |
+| --- | --- |
+| cable sano, 50 °C de subida (temperatura) | **+20 %** |
+| zapata aflojándose, 2 → 10 mΩ (falla) | **+400 %** |
+
+**Hay un factor de veinte entre el ruido y la señal.** Un umbral en **+100 % sobre la línea base** es inmune a la temperatura y todavía caza la falla cuando lleva un cuarto del camino:
+
+| resistencia | caída a 100 A | watts | contra la base |
+| --- | --- | --- | --- |
+| 2 mΩ | 0.2 V | 20 W | línea base |
+| **4 mΩ** | 0.4 V | **40 W** | **×2 — aquí avisa** |
+| 10 mΩ | 1.0 V | 100 W | ×5 |
+| 20 mΩ | 2.0 V | 200 W | ×10 |
+
+A 10 mΩ, los 100 W están **en un punto**, no repartidos en metros de cable.
+
+### Es lenta por construcción, y está bien que lo sea
+
+Nuestra resolución de 0.1 V a 100 A son **1 mΩ**. Para resolver una línea base sana de 2 mΩ con una sola muestra harían falta **50 A**; para ver una falla de 10 mΩ bastan **10 A**. O sea: **la falla es más fácil de ver que la línea base.**
+
+Eso se arregla promediando: el ruido de cuantización baja con √N, así que mil muestras llevan el error efectivo a milivolts. La consecuencia es que **esta advertencia tarda días, no segundos** — y es exactamente lo que debe tardar, porque es mantenimiento y no protección.
+
+### ⚠️ La condición de hardware, sin verificar
+
+**La resistencia que se mide es la del camino que A3 comparte con la corriente.**
+
+El divisor de A3 va de 48 V por R1+R2 (68 kΩ + 68 kΩ) a R4 de 10 kΩ. Lo que el README de la tarjeta **no dice** es de qué punto se toma ese 48 V. Y ahí está todo:
+
+- Si la tarjeta de control se alimenta de **los mismos bornes donde termina el cable de potencia**, A3 ve el voltaje **después** de la caída y la medición sirve.
+- Si se alimenta de una **derivación aparte más cerca de la batería**, A3 ve el voltaje **antes** de la caída y **esta función no mide nada**.
+
+📌 **Lo que haría falta: un hilo de sensado dedicado** desde los bornes de entrada del puente H al divisor de A3 — un arreglo de cuatro hilos, fuerza por el cable gordo y sensado por un hilo delgado en el extremo de la carga. El hilo de sensado **no lleva corriente**, así que no agrega error. Es **un cable**, y es la diferencia entre medir el conductor que se puede quemar y medir otra cosa.
+
+Queda como pregunta al esquemático antes de implementar nada.
+
+### La chicharra se reconoce; la advertencia no
+
+Decidido con el usuario, y la forma importa tanto como el umbral:
+
+- **No se desactiva nada, nunca.** Ni con clave ni con menú.
+- **El beep se calla con el botón.** Reconoce, no desactiva.
+- **La advertencia se queda en la pantalla** hasta que la condición desaparezca.
+- **Sonido distinto del de protección.** La chicharra ya avisa cosas que significan *apague ahora*; si el mantenimiento suena igual, el usuario no puede distinguir «su cable necesita atención este mes» de «párelo ya». Protección: continuo. Mantenimiento: chirrido corto, inconfundiblemente otro.
+- **No suena hasta estar confirmado:** varios días seguidos con la resistencia elevada. Una tarde con lecturas ruidosas no despierta nada.
+- **Cada vez que se reconoce, se anota con el valor medido.** En un proyecto que va a usar otra gente, el registro de que avisó importa.
+
+El razonamiento del usuario, y es el correcto: *el beep molesta hasta que el usuario le habla al técnico; el técnico llega y lo que ve en la pantalla es la advertencia.* El chirrido llama la atención una vez; **la pantalla es la que tiene que sobrevivir hasta que llegue alguien que sepa.**
+
+### La pantalla muestra el número, no un veredicto
+
+Si el instrumento puede estar ciego —y arriba está la lista de lo que no ve— entonces **un «todo bien» miente.** El silencio no prueba nada: puede ser que no haya pasado corriente.
+
+Y hay un requisito más duro, que salió del escenario del técnico: **un multímetro a corriente cero NO encuentra esta falla.** Una zapata floja mide bien en reposo. Si la pantalla sólo dice «verificar», el técnico mide con el multímetro, no halla nada, y le dice al cliente que el inversor se equivoca.
+
+> **La advertencia tiene que cargar su evidencia**, porque el instrumento del técnico es más ciego que el nuestro.
+
+Algo así, en las cuatro líneas del LCD:
+
+```
+ALTA RESIST. DE CABLE
+R 9.4mO  base 2.1  x4.5
+95 W a 100 A   23 dias
+REVISAR PAR DE ZAPATAS
+```
+
+📌 **Y el procedimiento correcto va en el manual, porque no es el que uno haría:** medir **milivolts a través de cada junta mientras pasa corriente**, o cámara térmica bajo carga. **No** medir resistencia en reposo. Nosotros medimos el camino completo —bornes del pack, fusible, contactor, las dos zapatas de cada extremo, el cable— y **no podemos localizar**; el técnico sí, en minutos, con la prueba de caída.
+
+### Consecuencias
+
+- ✅ **Sale gratis:** dos voltímetros que ya existen, la corriente que ya llega, y el AUX que ya tiene los tres números. Cero componentes.
+- ✅ **Calibración automática de A3** como subproducto: el `0x356` del BMS es diez veces más fino que nuestro canal y sirve de referencia a corriente cero.
+- ✅ **Comprueba la advertencia de [DC-031](#dc-031-r3-del-canal-de-batería-sube-de-1-kω-a-47-kω-y-por-qué-un-zener-no-servía) que hasta hoy no se podía comprobar:** una diferencia que **crece con los meses** es la firma de la fuga del búfer digital de A3 —1 µA por 56.3 kΩ son 0.82 V— y éste es el único modo de verla antes de que la lectura mienta.
+- ⚠️ **Sólo con BMS por CAN validado por la Isla del Sol. No aplica a plomo-ácido ni a AGM**, porque el método necesita dos voltímetros y sin BMS queda uno.
+- ⚠️ **No es protección contra incendio**, y así debe decirlo el manual.
+- ⚠️ **No tiene autoridad.** Reporta y nada más.
+- ⚠️ **Depende de dónde sensa A3.** Sin el hilo de sensado en los bornes del puente H, puede no medir nada. **Verificar en el esquemático antes de escribir código.**
+- 📌 **La línea base se toma en la puesta en marcha** y vive en la EEPROM. Sin línea base, el umbral absoluto vale poco.
+- 📌 **Hay un segundo par, más flojo:** la pinza SCT-013 del lado de CA ([DC-013](#dc-013-corriente-ac-con-pinza-sct-013-015-en-el-crítico-a2)) contra la corriente de batería de `0x356`. Las liga el balance de potencia, así que no cuadran exacto, pero una divergencia grande delataría una pinza muerta o mal calibrada.
+
+**Referencias:** [DC-007](#dc-007-sensado-del-voltaje-de-la-batería), [DC-010](#dc-010-reparto-de-tareas-entre-los-dos-atmega-enlace-i2c-con-latido-y-can-para-el-bms), [DC-013](#dc-013-corriente-ac-con-pinza-sct-013-015-en-el-crítico-a2), [DC-027](#dc-027-el-enlace-i2c-al-revés-el-crítico-es-maestro-del-bus-y-maestro-del-bus-no-es-quien-manda), [DC-029](#dc-029-la-referencia-del-adc-es-avcc-y-eso-se-lleva-la-calibración-adentro), [DC-030](#dc-030-el-enlace-can-con-el-bms-la-batería-es-la-autoridad-sobre-los-límites-y-nosotros-nada-más-latimos), [DC-031](#dc-031-r3-del-canal-de-batería-sube-de-1-kω-a-47-kω-y-por-qué-un-zener-no-servía), [DC-037](#dc-037-lo-que-el-bms-manda-por-can-y-lo-que-no-el-censo-completo-y-dos-correcciones-a-dc-030).
 
 ---
 
