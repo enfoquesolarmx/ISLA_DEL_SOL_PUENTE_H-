@@ -93,8 +93,56 @@
 #define REG_RXB1CTRL    0x70
 #define REG_RXB1SIDH    0x71
 
+#define REG_TXB0CTRL    0x30
+#define REG_TXB0SIDH    0x31
+
 #define MODO_CONFIG     0x80
-#define MODO_ESCUCHA    0x60      /* REQOP = 011, listen-only */
+#define MODO_NORMAL     0x00      /* REQOP = 000, participa: transmite Y ACUSA */
+#define MODO_ESCUCHA    0x60      /* REQOP = 011, listen-only: ni transmite ni acusa */
+
+/* ===========================================================================
+ *  PARTICIPAR O NADA MAS MIRAR -- Y POR QUE ESTO NO ES UNA PREFERENCIA
+ *
+ *  La captura del 30-nov con el inversor DESCONECTADO salio asi:
+ *
+ *      55 922 tramas en 165 s, UN SOLO identificador (0x359),
+ *      una sola carga util byte por byte, TEC=0 REC=0
+ *
+ *  La bateria repitio el mismo mensaje 55 922 veces y nunca paso a los otros
+ *  cinco. La causa es de CAN, no del BMS:
+ *
+ *  **Una trama de CAN no termina hasta que ALGUIEN la acusa.** El acuse es un
+ *  bit dominante que cualquier otro nodo pone en la ranura de ACK. En
+ *  listen-only (`REQOP = 011`) nuestro nodo **no acusa** -- eso es justo lo
+ *  que lo vuelve un observador honesto. Pero al desconectar el inversor, el
+ *  unico otro nodo del bus era el nuestro. Entonces la bateria transmitia su
+ *  primer mensaje, nadie lo acusaba, lo reintentaba, y **nunca avanzaba al
+ *  siguiente de su ciclo**.
+ *
+ *  Y nuestro receptor se veia impecable --TEC=0 REC=0-- porque la trama
+ *  llegaba completa y correcta; el error estaba del lado que transmite, donde
+ *  no tenemos visibilidad.
+ *
+ *  ⚠️ **De aqui sale la regla:** listen-only sirve para pinchar un bus que YA
+ *  tiene dos participantes. Con el inversor afuera hay que participar, porque
+ *  si no la bateria no tiene con quien hablar.
+ *
+ *  LOS DOS MODOS, Y CUANDO VA CADA UNO:
+ *
+ *  | situacion                      | modo        | latido 0x305 |
+ *  | inversor CONECTADO, tap en     | listen-only | NO -- habria |
+ *  | paralelo con divisor RJ45      |             | dos nodos    |
+ *  |                                |             | mandandolo   |
+ *  | inversor DESCONECTADO,         | normal      | SI           |
+ *  | nosotros en su lugar           |             |              |
+ *
+ *  ⚠️⚠️ **NUNCA en modo normal con el inversor conectado.** Serian dos nodos
+ *  mandando `0x305`, los dos creyendose el inversor. Si va a pinchar en
+ *  paralelo, ponga PARTICIPAR en 0.
+ * =========================================================================== */
+
+#define PARTICIPAR   1            /* 1 = normal + latido;  0 = listen-only */
+#define LATIDO_MS    1000UL       /* 0x305 cada segundo, como pide DC-030  */
 
 #define MAX_IDS         20
 #define RESUMEN_MS   15000UL
@@ -310,14 +358,24 @@ static void decodifica(uint16_t id, const uint8_t *d, uint8_t dlc)
  *  Tabla de IDs vistos
  * ========================================================================= */
 
-static void anota(uint16_t id, const uint8_t *d, uint8_t dlc, uint32_t ahora)
+/*  Devuelve true si vale la pena imprimir este renglon: es la PRIMERA vez que
+ *  se ve el ID, o su carga util CAMBIO.
+ *
+ *  La captura anterior fueron 55 922 renglones byte por byte identicos: 1.1 MB
+ *  en los que la informacion caba en uno. La repeticion no informa -- lo que
+ *  informa es el cambio, y cuantas veces se repitio entre cambios, que eso lo
+ *  lleva el resumen.
+ */
+static bool anota(uint16_t id, const uint8_t *d, uint8_t dlc, uint32_t ahora)
 {
+  bool vale = false;
   uint8_t i;
   for (i = 0; i < nIds; i++) if (tabla[i].id == id) break;
 
   if (i == nIds) {
-    if (nIds >= MAX_IDS) return;
+    if (nIds >= MAX_IDS) return true;   /* desconocido de sobra: imprimalo */
     nIds++;
+    vale = true;                        /* primera vez que se ve este ID   */
     tabla[i].id     = id;
     tabla[i].n      = 0;
     tabla[i].sumaPer = 0;
@@ -333,10 +391,49 @@ static void anota(uint16_t id, const uint8_t *d, uint8_t dlc, uint32_t ahora)
       if (per > tabla[i].maxPer) tabla[i].maxPer = (uint16_t)per;
     }
   }
+  /*  ¿Cambio la carga util? Se compara ANTES de guardar la nueva. */
+  if (!vale) {
+    if (tabla[i].dlc != dlc) {
+      vale = true;
+    } else {
+      for (uint8_t k = 0; k < dlc; k++)
+        if (tabla[i].d[k] != d[k]) { vale = true; break; }
+    }
+  }
+
   tabla[i].n++;
   tabla[i].dlc = dlc;
   for (uint8_t k = 0; k < 8; k++) tabla[i].d[k] = (k < dlc) ? d[k] : 0;
+  return vale;
 }
+
+/* =========================================================================
+ *  EL LATIDO 0x305 -- ocuparle el lugar al inversor
+ *
+ *  Ocho bytes en cero, una vez por segundo. DC-030: «es el latido del inversor
+ *  hacia la bateria; si se calla, la bateria considera el enlace muerto y
+ *  cierra los permisos». Sin el, lo mas que vamos a ver es a la bateria
+ *  cerrandose.
+ * ========================================================================= */
+
+#if PARTICIPAR
+static uint32_t nLatidos = 0;
+
+static void manda_latido(void)
+{
+  /*  TXB0: identificador estandar 0x305, ocho bytes en cero. */
+  mcp_escribe(REG_TXB0SIDH,          (uint8_t)(0x305 >> 3));         /* SIDH */
+  mcp_escribe((uint8_t)(REG_TXB0SIDH + 1), (uint8_t)((0x305 & 0x07) << 5));
+  mcp_escribe((uint8_t)(REG_TXB0SIDH + 2), 0x00);                    /* EID8 */
+  mcp_escribe((uint8_t)(REG_TXB0SIDH + 3), 0x00);                    /* EID0 */
+  mcp_escribe((uint8_t)(REG_TXB0SIDH + 4), 0x08);                    /* DLC 8 */
+  for (uint8_t i = 0; i < 8; i++)
+    mcp_escribe((uint8_t)(REG_TXB0SIDH + 5 + i), 0x00);
+
+  mcp_modifica(REG_TXB0CTRL, 0x08, 0x08);    /* TXREQ */
+  nLatidos++;
+}
+#endif
 
 static void resumen(void)
 {
@@ -347,7 +444,23 @@ static void resumen(void)
   Serial.print(nTramas); Serial.print(F(" tramas, "));
   Serial.print(nIds); Serial.println(F(" identificadores distintos"));
 
-  /*  Lo primero que hay que saber de un registro: si esta completo. */
+#if PARTICIPAR
+  Serial.print(F("  latidos 0x305 enviados: "));
+  Serial.print(nLatidos);
+  Serial.print(F("   TEC="));
+  Serial.println(mcp_lee(REG_TEC));
+  Serial.println(F("  (TEC subiendo = la bateria NO nos esta acusando el"));
+  Serial.println(F("   latido; TEC en 0 = el enlace de ida funciona)"));
+#endif
+
+  /*  Lo primero que hay que saber de un registro: si esta completo.
+   *
+   *  ⚠️ `nDesbordes` NO es «cuantas tramas se perdieron»: es cuantas veces el
+   *  bit trabado de EFLG estaba puesto al mirarlo. En la captura del 30-nov
+   *  salio igual al total de tramas, porque a 339 tramas/s el desbordamiento
+   *  era permanente. Sirve para saber si el registro esta entero; no para
+   *  contar lo que falta.
+   */
   if (nDesbordes == 0) {
     Serial.println(F("  registro COMPLETO: ningun desbordamiento"));
   } else {
@@ -426,14 +539,28 @@ void setup()
   mcp_escribe(REG_CANINTE, 0x00);
   mcp_escribe(REG_CANINTF, 0x00);
 
+#if PARTICIPAR
+  if (!mcp_modo(MODO_NORMAL)) {
+    Serial.println(F("  FALLA: no entro en modo normal."));
+    while (1) { delay(1000); }
+  }
+  Serial.println(F("  MODO NORMAL: acusamos las tramas de la bateria y le"));
+  Serial.println(F("  mandamos el latido 0x305 cada segundo, en el lugar del"));
+  Serial.println(F("  inversor. Asi la bateria puede completar su ciclo."));
+  Serial.println(F("  !! El inversor TIENE que estar desconectado. Cierre J1."));
+#else
   if (!mcp_modo(MODO_ESCUCHA)) {
     Serial.println(F("  FALLA: no entro en modo listen-only."));
     while (1) { delay(1000); }
   }
+  Serial.println(F("  LISTEN-ONLY: ni transmitimos ni acusamos. Valido SOLO si"));
+  Serial.println(F("  el inversor sigue conectado (tap en paralelo). Abra J1."));
+#endif
 
-  Serial.println(F("  Escuchando. Cada trama se imprime y cada 15 s va un resumen."));
-  Serial.println(F("  Para saber QUIEN manda que: desconecte el inversor y vea"));
-  Serial.println(F("  cuales IDs desaparecen.\n"));
+  Serial.println(F("\n  Se imprime la PRIMERA vez que se ve cada ID y luego solo"));
+  Serial.println(F("  cuando su carga util CAMBIA. La repeticion no informa, y"));
+  Serial.println(F("  la captura anterior salieron 55 922 renglones identicos."));
+  Serial.println(F("  Resumen cada 15 s con las veces que se repitio cada uno.\n"));
 
   tArranque = millis();
   tResumen  = tArranque;
@@ -457,7 +584,20 @@ void loop()
     const uint32_t ahora = millis();
 
     nTramas++;
-    anota(id, d, dlc, ahora);
+    const bool vale = anota(id, d, dlc, ahora);
+
+    /*  Se lee el desbordamiento SIEMPRE, se imprima el renglon o no: si no,
+     *  una perdida que cae entre dos repeticiones iguales no se contaria.
+     */
+    {
+      const uint8_t eflg = mcp_lee(REG_EFLG);
+      if (eflg & 0xC0) {
+        nDesbordes++;
+        mcp_escribe(REG_EFLG, 0x00);
+      }
+    }
+
+    if (!vale) continue;        /* repeticion exacta: no informa, no se imprime */
 
     Serial.print(ahora);
     Serial.print(F("  0x"));
@@ -473,32 +613,22 @@ void loop()
     }
     decodifica(id, d, dlc);
 
-    /*  ¿SE ME ESCAPO ALGUNA?
-     *
-     *  Los seis mensajes de la bateria llegan en rafaga, uno tras otro en
-     *  pocos milisegundos. Solo hay DOS buzones de recepcion, asi que si
-     *  imprimir un renglon tarda mas que lo que falta para la siguiente
-     *  trama, la tercera se pierde y el log sale incompleto SIN DECIRLO.
-     *
-     *  En un tiro unico, saber que el registro esta completo vale tanto como
-     *  el registro. Los bits 6 y 7 de EFLG (RX0OVR y RX1OVR) quedan trabados
-     *  cuando eso pasa: se leen aqui, se gritan en el renglon donde ocurrio
-     *  y se limpian, para que el siguiente desbordamiento tambien se vea en
-     *  su sitio y no se confunda con el anterior.
-     */
-    {
-      const uint8_t eflg = mcp_lee(REG_EFLG);
-      if (eflg & 0xC0) {
-        nDesbordes++;
-        Serial.print(F("   <<<<<< SE PERDIO AL MENOS UNA TRAMA AQUI (EFLG=0x"));
-        Serial.print(eflg, HEX);
-        Serial.print(')');
-        mcp_escribe(REG_EFLG, 0x00);      /* los dos bits se limpian escribiendo 0 */
-      }
-    }
-
     Serial.println();
   }
+
+#if PARTICIPAR
+  /*  El latido, pase lo que pase. Va aqui y no colgado de haber recibido algo:
+   *  si se condicionara a la bateria, una bateria callada nos callaria tambien
+   *  y ya no sabriamos quien dejo de hablar primero.
+   */
+  {
+    static uint32_t tLatido = 0;
+    if (millis() - tLatido >= LATIDO_MS) {
+      tLatido = millis();
+      manda_latido();
+    }
+  }
+#endif
 
   if (millis() - tResumen >= RESUMEN_MS) {
     tResumen = millis();
