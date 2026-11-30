@@ -59,6 +59,12 @@
 static uint8_t dirLcd = 0;        /* 0 = no se encontro */
 static uint8_t luz    = LCD_LUZ;
 
+/*  A4 y A5 del Nano, por numero, para poder leerlos como pines comunes
+ *  ANTES de entregarlos al periferico de I2C.
+ */
+#define SDA_PIN  18
+#define SCL_PIN  19
+
 /*  Direcciones de las cuatro lineas de un 20x4 (HD44780 con dos mitades). */
 static const uint8_t FILA[4] = { 0x00, 0x40, 0x14, 0x54 };
 
@@ -139,6 +145,111 @@ static void lcd_arranca(void)
   lcd_limpia();
   lcd_orden(0x06);   /* el cursor avanza, la pantalla no se desplaza */
   lcd_orden(0x0C);   /* pantalla encendida, sin cursor */
+}
+
+/* =========================================================================
+ *  PASO 0 -- ¿HAY BUS, ANTES DE PREGUNTAR QUIEN LO HABITA?
+ *
+ *  Un rastreo vacio no distingue dos cosas muy distintas: que no haya modulo
+ *  conectado, o que haya un modulo conectado y mudo. Esta prueba las separa,
+ *  y no necesita multimetro.
+ *
+ *  LA IDEA: el adaptador trae sus propios resistores de subida a VCC (4.7 k
+ *  tipico). El ATmega tiene los suyos, pero flojos (~30 k) y apagables. Asi
+ *  que se lee cada linea DOS veces:
+ *
+ *    - **sin** subida interna: si la linea esta alta, la unica explicacion es
+ *      que algo externo la sube -> el adaptador esta puesto Y alimentado.
+ *    - **con** subida interna: si ahora sube, la linea esta libre pero sola.
+ *      Si NI ASI sube, la linea esta aterrizada o en corto.
+ *
+ *  Tres respuestas posibles y cada una apunta a un sitio distinto:
+ *
+ *  | sin sub. | con sub. | donde esta el problema                            |
+ *  |   alta   |   alta   | el bus esta sano: el adaptador esta ahi, con VCC. |
+ *  |          |          | Si el rastreo falla, el chip es el sospechoso     |
+ *  |   BAJA   |   alta   | nada externo sube la linea: el adaptador NO esta  |
+ *  |          |          | alimentado, o ese hilo no llega                   |
+ *  |   BAJA   |   BAJA   | la linea esta en corto a GND                      |
+ * ========================================================================= */
+
+static void diagnostico_bus(void)
+{
+  Serial.println(F("\n[0] Estado electrico de las dos lineas"));
+
+  /*  Sin subida interna: lo unico que puede levantar la linea son los
+   *  resistores del adaptador.
+   */
+  pinMode(SDA_PIN, INPUT);
+  pinMode(SCL_PIN, INPUT);
+  delay(5);
+  const uint8_t sdaSolo = (uint8_t)digitalRead(SDA_PIN);
+  const uint8_t sclSolo = (uint8_t)digitalRead(SCL_PIN);
+
+  /*  Con subida interna (~30 k): levanta la linea aunque no haya nada
+   *  conectado, salvo que este aterrizada.
+   */
+  pinMode(SDA_PIN, INPUT_PULLUP);
+  pinMode(SCL_PIN, INPUT_PULLUP);
+  delay(5);
+  const uint8_t sdaInt = (uint8_t)digitalRead(SDA_PIN);
+  const uint8_t sclInt = (uint8_t)digitalRead(SCL_PIN);
+
+  Serial.print(F("    SDA (A4):  sin subida = "));
+  Serial.print(sdaSolo ? F("ALTA") : F("baja"));
+  Serial.print(F("   con subida = "));
+  Serial.println(sdaInt ? F("ALTA") : F("baja"));
+
+  Serial.print(F("    SCL (A5):  sin subida = "));
+  Serial.print(sclSolo ? F("ALTA") : F("baja"));
+  Serial.print(F("   con subida = "));
+  Serial.println(sclInt ? F("ALTA") : F("baja"));
+
+  Serial.print(F("\n    VEREDICTO: "));
+
+  if (!sdaInt || !sclInt) {
+    Serial.println(F("UNA LINEA ESTA EN CORTO A GND"));
+    Serial.println(F("      Ni la subida interna la levanta. Revise si un"));
+    Serial.println(F("      hilo de SDA o SCL se fue al pin de GND, y si el"));
+    Serial.println(F("      adaptador no tiene una soldadura puenteada."));
+    Serial.println(F("      Desconecte el modulo: si la linea sube sola,"));
+    Serial.println(F("      el corto esta en el modulo o en el cable."));
+  }
+  else if (sdaSolo && sclSolo) {
+    Serial.println(F("EL BUS ESTA SANO -- hay subidas externas"));
+    Serial.println(F("      Las dos lineas estan altas sin ayuda del micro,"));
+    Serial.println(F("      asi que el adaptador esta puesto y CON VCC."));
+    Serial.println(F("      Si el rastreo de abajo no encuentra a nadie, el"));
+    Serial.println(F("      sospechoso es el PCF8574 mismo, no el cableado."));
+  }
+  else if (!sdaSolo && !sclSolo) {
+    Serial.println(F("NO HAY NADA EXTERNO EN EL BUS"));
+    Serial.println(F("      Ninguna de las dos lineas sube sola, y el"));
+    Serial.println(F("      adaptador deberia subirlas con sus 4.7 k. Lo"));
+    Serial.println(F("      mas probable, en este orden:"));
+    Serial.println(F("        1. el adaptador NO tiene 5 V -- mida entre su"));
+    Serial.println(F("           VCC y su GND; si ahi no hay 5 V, nada mas"));
+    Serial.println(F("           importa"));
+    Serial.println(F("        2. el GND no es comun entre Nano y adaptador"));
+    Serial.println(F("        3. la tablilla I2C viene SUELTA del LCD -- en"));
+    Serial.println(F("           muchos modulos viejos hay que soldar sus 16"));
+    Serial.println(F("           pines, y apoyada no hace contacto"));
+    Serial.println(F("        4. los hilos de SDA y SCL no llegan"));
+  }
+  else {
+    Serial.println(F("SOLO UNA LINEA TIENE SUBIDA EXTERNA"));
+    Serial.print(F("      La que falta es "));
+    Serial.println(sdaSolo ? F("SCL (A5)") : F("SDA (A4)"));
+    Serial.println(F("      Un hilo llega y el otro no. Casi siempre es ese"));
+    Serial.println(F("      hilo flojo, o SDA y SCL cruzados con otro pin."));
+  }
+
+  /*  Se sueltan los dos pines antes de entregarlos al periferico de I2C:
+   *  dejar la subida interna puesta no estorba, pero es mejor que el bus
+   *  quede exactamente como lo espera `Wire`.
+   */
+  pinMode(SDA_PIN, INPUT);
+  pinMode(SCL_PIN, INPUT);
 }
 
 /* =========================================================================
@@ -249,6 +360,11 @@ void setup()
   Serial.println(F("  Nano:  SDA=A4  SCL=A5  VCC=5V  GND=GND"));
   Serial.println(F("  (esto es solo para probar el modulo; en el AUX el LCD va"));
   Serial.println(F("   en bus aparte D4/D5 por software, segun DC-010)"));
+
+  /*  Primero el estado electrico de las lineas, DESPUES quien las habita.
+   *  Si el bus esta muerto, la lista de direcciones no dice nada.
+   */
+  diagnostico_bus();
 
   Wire.begin();
   Wire.setClock(100000);
