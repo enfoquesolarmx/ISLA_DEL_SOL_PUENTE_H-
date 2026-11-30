@@ -200,11 +200,20 @@ static bool mcp_modo(uint8_t modo)
  *  confirmada contra la realidad en vez de contra el papel.
  * ========================================================================= */
 
-static uint16_t u16(const uint8_t *d) { return (uint16_t)d[0] | ((uint16_t)d[1] << 8); }
-static int16_t  s16(const uint8_t *d) { return (int16_t)u16(d); }
+/*  ⚠️ `bms_` adelante a proposito. La primera version se llamaba `u16` y `s16`
+ *  a secas, y NO compilo en el IDE: "redeclared as different kind of symbol".
+ *  `u16` ya existe como TIPO en los encabezados del nucleo de Arduino, asi que
+ *  una funcion con ese nombre choca.
+ *
+ *  Esto no lo caza compilar cruzado con avr-g++ contra encabezados minimos:
+ *  la colision es con el NUCLEO, que el remedo no tiene. Nombres de tres
+ *  letras en el espacio global de un .ino son una apuesta; el prefijo la quita.
+ */
+static uint16_t bms_u16(const uint8_t *d) { return (uint16_t)d[0] | ((uint16_t)d[1] << 8); }
+static int16_t  bms_s16(const uint8_t *d) { return (int16_t)bms_u16(d); }
 
 /*  Imprime un valor escalado por 10 o por 100 sin usar flotantes. */
-static void dec(int32_t v, uint8_t div)
+static void bms_dec(int32_t v, uint8_t div)
 {
   if (v < 0) { Serial.print('-'); v = -v; }
   Serial.print(v / div); Serial.print('.');
@@ -217,30 +226,30 @@ static void decodifica(uint16_t id, const uint8_t *d, uint8_t dlc)
   switch (id) {
     case 0x351:
       if (dlc < 6) break;
-      Serial.print(F("  | V carga ")); dec(u16(d), 10);
-      Serial.print(F(" V   I carga max ")); dec(u16(d + 2), 10);
-      Serial.print(F(" A   I descarga max ")); dec(u16(d + 4), 10);
+      Serial.print(F("  | V carga ")); bms_dec(bms_u16(d), 10);
+      Serial.print(F(" V   I carga max ")); bms_dec(bms_u16(d + 2), 10);
+      Serial.print(F(" A   I descarga max ")); bms_dec(bms_u16(d + 4), 10);
       Serial.print(F(" A"));
       break;
 
     case 0x355:
       if (dlc < 4) break;
-      Serial.print(F("  | SOC ")); Serial.print(u16(d));
-      Serial.print(F(" %   SOH ")); Serial.print(u16(d + 2)); Serial.print(F(" %"));
+      Serial.print(F("  | SOC ")); Serial.print(bms_u16(d));
+      Serial.print(F(" %   SOH ")); Serial.print(bms_u16(d + 2)); Serial.print(F(" %"));
       break;
 
     case 0x356:
       if (dlc < 6) break;
-      Serial.print(F("  | banco ")); dec(u16(d), 100);
-      Serial.print(F(" V   ")); dec(s16(d + 2), 10);
-      Serial.print(F(" A   ")); dec(s16(d + 4), 10);
+      Serial.print(F("  | banco ")); bms_dec(bms_u16(d), 100);
+      Serial.print(F(" V   ")); bms_dec(bms_s16(d + 2), 10);
+      Serial.print(F(" A   ")); bms_dec(bms_s16(d + 4), 10);
       Serial.print(F(" gC"));
       break;
 
     case 0x359:
       if (dlc < 5) break;
-      Serial.print(F("  | protec 0x")); Serial.print(u16(d), HEX);
-      Serial.print(F("  alarma 0x")); Serial.print(u16(d + 2), HEX);
+      Serial.print(F("  | protec 0x")); Serial.print(bms_u16(d), HEX);
+      Serial.print(F("  alarma 0x")); Serial.print(bms_u16(d + 2), HEX);
       Serial.print(F("  modulos ")); Serial.print(d[4]);
       break;
 
