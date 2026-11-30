@@ -64,7 +64,7 @@ Las decisiones de este documento **pueden criticarse**, y deben hacerlo: si algu
 | [DC-035](#dc-035-el-enganche-de-fase-con-la-red-la-perilla-es-el-top-de-la-portadora-y-la-fase-se-mide-contra-nuestro-propio-ciclo) | El enganche de fase con la red: la perilla es el TOP de la portadora | Control | 2026-11-29 | Vigente (medido en banco) |
 | [DC-036](#dc-036-la-red-caída-se-detecta-por-amplitud-en-75-ms-y-la-lección-del-instrumento) | La red caída se detecta por amplitud en 7.5 ms, y la lección del instrumento | Control | 2026-11-29 | Vigente (medido en banco) |
 | [DC-037](#dc-037-lo-que-el-bms-manda-por-can-y-lo-que-no-el-censo-completo-y-dos-correcciones-a-dc-030) | Lo que el BMS manda por CAN y lo que no: el censo completo, y dos correcciones a DC-030 | Control | 2026-11-30 | Vigente (medido en una batería real) |
-| [DC-038](#dc-038-la-resistencia-del-cable-de-batería-sale-gratis-de-dos-voltímetros-y-es-una-advertencia-de-mantenimiento--no-una-protección) | La resistencia del cable de batería sale gratis de dos voltímetros: advertencia de mantenimiento | Control | 2026-11-30 | Vigente (por implementar) |
+| [DC-038](#dc-038-la-resistencia-del-cable-de-batería-sale-gratis-de-dos-voltímetros-y-es-una-advertencia-de-mantenimiento--no-una-protección) | La resistencia del cable de batería sale gratis de dos voltímetros: advertencia de mantenimiento | Control | 2026-11-30 | Vigente (por implementar; **sólo con BMS por CAN**) |
 | [Críticas esperadas](#críticas-esperadas-y-preguntas-abiertas) | Lo que sabemos que se puede discutir | — | 2026-11-06 | Abierto |
 
 ---
@@ -3202,6 +3202,16 @@ Eso no era obvio y se verificó antes: con el multímetro, `H−GND = 3.19 V`, `
 
 **Estado: vigente (V1), pendiente de implementar y con una condición de hardware sin verificar.** Escrita el 30 de noviembre de 2026, el mismo día que [DC-037](#dc-037-lo-que-el-bms-manda-por-can-y-lo-que-no-el-censo-completo-y-dos-correcciones-a-dc-030) dejó el protocolo del BMS medido en fierro real. La idea de aprovechar la redundancia para esto es del usuario.
 
+### ⚠️ Alcance: sólo con BMS por CAN validado por la Isla del Sol
+
+**Este módulo aplica únicamente a sistemas con batería de BMS por CAN cuyo protocolo haya sido validado por la Isla del Sol.** Hoy eso significa la familia Pylontech de baja tensión, medida en banco el 30 de noviembre de 2026 ([DC-037](#dc-037-lo-que-el-bms-manda-por-can-y-lo-que-no-el-censo-completo-y-dos-correcciones-a-dc-030)).
+
+**No aplica a plomo-ácido ni a AGM**, y la razón es estructural, no de software: el método necesita **dos voltímetros independientes** —el nuestro en A3 y el de la batería en `0x356`— y sin BMS queda uno solo. Un solo voltímetro no puede medir una caída. Tampoco aplica a una batería de litio cuyo BMS hable un protocolo que no hayamos censado: el protocolo en papel se parece entre marcas, pero el **pinout** y los identificadores extendidos no están garantizados, y la regla de [DC-010](#dc-010-reparto-de-tareas-entre-los-dos-atmega-enlace-i2c-con-latido-y-can-para-el-bms) sigue en pie — antes de conectar otra marca se revisa el manual de su puerto CAN.
+
+📌 **Y lo que no se promete aquí, para que quede claro que no se olvidó:** con plomo o AGM el AUX todavía tiene voltaje (`bateriaDv` por el I2C) y corriente DC (`I_OUT` en su A0), así que **la pendiente se puede medir igual** — pero lo que sale es la **resistencia total de la fuente**, cable **más** resistencia interna de la batería, sin forma de separarlas desde un solo punto. Para plomo eso es menos malo de lo que suena, porque la resistencia interna subiendo **es** la forma en que se muere un banco de plomo. **Esa variante no es parte de esta entrada** y necesita la suya: cambia el texto de la advertencia, cambia lo que el técnico tiene que ir a revisar, y no puede atribuir.
+
+La base sigue siendo la ventana de voltaje de [DC-008](#dc-008-tablero-de-diagnóstico-de-la-alimentación-led-test-points-y-valores-de-referencia) —42 a 64 V en plomo—, que **no es un modo degradado: es el piso sobre el que todo esto se suma.**
+
 ### De dónde sale, y por qué no cuesta un solo componente
 
 | fuente | resolución | de quién |
@@ -3320,6 +3330,7 @@ REVISAR PAR DE ZAPATAS
 - ✅ **Sale gratis:** dos voltímetros que ya existen, la corriente que ya llega, y el AUX que ya tiene los tres números. Cero componentes.
 - ✅ **Calibración automática de A3** como subproducto: el `0x356` del BMS es diez veces más fino que nuestro canal y sirve de referencia a corriente cero.
 - ✅ **Comprueba la advertencia de [DC-031](#dc-031-r3-del-canal-de-batería-sube-de-1-kω-a-47-kω-y-por-qué-un-zener-no-servía) que hasta hoy no se podía comprobar:** una diferencia que **crece con los meses** es la firma de la fuga del búfer digital de A3 —1 µA por 56.3 kΩ son 0.82 V— y éste es el único modo de verla antes de que la lectura mienta.
+- ⚠️ **Sólo con BMS por CAN validado por la Isla del Sol. No aplica a plomo-ácido ni a AGM**, porque el método necesita dos voltímetros y sin BMS queda uno.
 - ⚠️ **No es protección contra incendio**, y así debe decirlo el manual.
 - ⚠️ **No tiene autoridad.** Reporta y nada más.
 - ⚠️ **Depende de dónde sensa A3.** Sin el hilo de sensado en los bornes del puente H, puede no medir nada. **Verificar en el esquemático antes de escribir código.**
