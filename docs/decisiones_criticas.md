@@ -3228,6 +3228,18 @@ La base sigue siendo la ventana de voltaje de [DC-008](#dc-008-tablero-de-diagn�
 
 **Y las dos incógnitas no se contaminan:** la calibración se saca donde la resistencia no existe (corriente cero) y la resistencia se saca de una pendiente donde el desplazamiento se cancela. Para la pendiente **no hace falta exactitud absoluta** —que es justo lo que menos nos consta del canal de A3— sólo que el ADC sea **lineal**.
 
+### Corre en el AUX, no en el CRÍTICO
+
+**Este módulo vive en el AUXILIAR**, junto con la lectura del BMS y el LCD por I2C. No es una preferencia de reparto: hay tres razones que lo clavan ahí.
+
+**1. El AUX es el único que tiene los tres números.** El CAN lo recibe él, y `bateriaDv` le llega del CRÍTICO en la foto del I2C. El CRÍTICO no ve el CAN.
+
+**2. La escritura de EEPROM lo prohíbe en el CRÍTICO.** Guardar la línea base es una escritura de EEPROM, y en el AVR **cada escritura detiene la CPU unos 3.4 ms**. Dentro del CRÍTICO eso son **más de ochenta periodos de portadora** perdidos de un golpe — la onda se rompe. En el AUX no le estorba a nadie.
+
+**3. [DC-010](#dc-010-reparto-de-tareas-entre-los-dos-atmega-enlace-i2c-con-latido-y-can-para-el-bms) ya lo había decidido:** el CRÍTICO es para lo que tiene que ocurrir **dentro del periodo de la portadora de 24 kHz**, y el AUX para lo que no es tiempo real. Un promedio que tarda días, con escrituras a EEPROM y una chicharra que suena, es el ejemplo de libro de lo segundo.
+
+📌 Y la consecuencia práctica: **si el AUX se cuelga, esta función se pierde y no pasa nada más.** La onda sigue y el CRÍTICO se protege solo. Es exactamente el reparto que DC-010 buscaba, y es la razón por la que esta advertencia puede existir sin agregar un modo de falla.
+
 ### Lo que esto previene, y lo que no
 
 **Previene** una falla **resistiva que se desarrolla despacio**: una zapata que se afloja con los ciclos térmicos, un terminal que se corroe, un cable subdimensionado. Son las comunes en instalación de trinchera, tardan meses, y se detectan **a corriente normal de operación** sin esperar ninguna falla.
