@@ -328,13 +328,59 @@
  *  bandgap de 1.1 V con AVCC como referencia para que el firmware sepa cuánto
  *  vale AVCC— va como revisión de DC-006 y DC-025, con su propia corrida.
  */
-/*  Recalibrado en banco el 30-nov-2026 (era 52954), contra un Handtek: los
- *  dos leen 120.0 V, o sea que no hay error sistematico.
+/* ===========================================================================
+ *  CONDICIONES DE PRUEBA DE TODAS LAS CALIBRACIONES DE ESTE SKETCH
  *
- *  ⚠️ DE PROTOTIPADO, igual que el de bateria -- pero este NO deberia
- *  moverse en la tarjeta final: el canal de CA es razonometrico, el bias sale
- *  del mismo riel de 5 V y se cancela. Que cambiara solo 0.3 % mientras el de
- *  bateria cambio 5.9 % ya es evidencia de eso. Se confirma con el 7805.
+ *  ⚠️⚠️ TODO LO QUE SE MIDIO AQUI SE MIDIO CON LOS DOS NANO ALIMENTADOS POR
+ *  EL BUS USB. CON EL REGULADOR LINEAL DE 5 V EL RESULTADO SERA OTRO.
+ *
+ *  El ADC no mide volts: mide la RAZON entre la entrada y su referencia, y la
+ *  referencia es AVCC. En banco AVCC son ~4.705 V (los 5 V del USB menos la
+ *  caida del Schottky de VBUS del Nano). Con el 7805 seran 5.00 V, y todas
+ *  las cuentas escalan como 1/AVCC: **un 6 % en bloque**.
+ *
+ *      canal      constante                     estado
+ *      ---------  ----------------------------  ---------------------------
+ *      RED  A6    MV_POR_CUENTA_X100_RED 53100  ajustada vs Handtek, USB
+ *      BAT  A3    BAT_DV_TOPE 687               ajustada vs fuente, USB
+ *      PINZA A2   de hoja de datos + AVCC 5000  SIN ajustar: por eso lee +6 %
+ *      INV  A0    MV_POR_CUENTA_X100_INV 0      sin calibrar, imprime cuentas
+ *
+ *  Las dos ajustadas ya se tragaron el error de AVCC y hoy leen bien; la
+ *  pinza no, y por eso es la unica que lo muestra en crudo. Las tres se
+ *  recalibran juntas el dia del 7805, o se resuelven de raiz midiendo el
+ *  bandgap de 1.1 V contra AVCC (revision de DC-006 y DC-025).
+ *
+ *  ⚠️ CORRECCION DEL 1-dic-2026: AQUI DECIA QUE EL CANAL DE CA ES
+ *  RAZONOMETRICO Y QUE NO DEBERIA MOVERSE. ES FALSO, y lo contradecia el
+ *  bloque de veinte lineas mas arriba en este mismo archivo.
+ *
+ *    · La amplitud de CA en el nodo la fijan el transformador de 12 VAC y
+ *      unas resistencias. NO depende de AVCC. Las cuentas son V/(AVCC/1023),
+ *      o sea proporcionales a 1/AVCC, igual que las de la bateria.
+ *    · Lo que SI es razonometrico es el BIAS: vale AVCC/2 y cae siempre en
+ *      511 cuentas pase lo que pase (por eso SCT_CD_ESPERADO = 511 es
+ *      confiable hoy). Pero el RMS le resta la media, asi que el bias no
+ *      entra en la amplitud. Se confundio una cosa con la otra.
+ *    · Y el "0.3 % contra 5.9 %" que se citaba como evidencia no lo era:
+ *      las DOS calibraciones de red (52954 y 53100) se hicieron con el mismo
+ *      riel de USB, asi que ese canal nunca vio otro AVCC. Los 730 de la
+ *      bateria eran TEORICOS, no medidos -- por eso ahi si aparecio el 5.9 %.
+ *
+ *  EVIDENCIA INDEPENDIENTE, medida el 1-dic: la pinza es otro camino de CA
+ *  hacia el mismo ADC, y su constante salio de la hoja de datos sin ajustar
+ *  nunca. Contra un Fluke 324 Plus leyo **+5.4 %**, que es justo la razon
+ *  5000/4705. Un camino de CA NO es razonometrico. Punto.
+ *
+ *  PREDICCION FALSABLE PARA EL DIA DEL 7805, para que se pueda revisar:
+ *      MV_POR_CUENTA_X100_RED  53100 -> ~56400   (+6 %)   <- SI se mueve
+ *      BAT_DV_TOPE               687 -> ~730     (+6 %)
+ *      SCT_AVCC_MV              4705 -> 5000     (si se pone 4705 hoy)
+ * =========================================================================== */
+
+/*  Recalibrado en banco el 30-nov-2026 (era 52954), contra un Handtek: los
+ *  dos leen 120.0 V, o sea que no hay error sistematico EN ESTAS CONDICIONES.
+ *  ⚠️ DE PROTOTIPADO -- ver el bloque de arriba.
  */
 #define MV_POR_CUENTA_X100_RED  53100
 
