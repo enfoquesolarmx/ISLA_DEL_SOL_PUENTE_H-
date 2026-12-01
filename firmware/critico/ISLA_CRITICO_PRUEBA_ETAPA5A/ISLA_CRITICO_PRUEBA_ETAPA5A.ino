@@ -328,7 +328,15 @@
  *  bandgap de 1.1 V con AVCC como referencia para que el firmware sepa cuánto
  *  vale AVCC— va como revisión de DC-006 y DC-025, con su propia corrida.
  */
-#define MV_POR_CUENTA_X100_RED  53100   // recalibrado en banco 30-nov-2026 (era 52954)
+/*  Recalibrado en banco el 30-nov-2026 (era 52954), contra un Handtek: los
+ *  dos leen 120.0 V, o sea que no hay error sistematico.
+ *
+ *  ⚠️ DE PROTOTIPADO, igual que el de bateria -- pero este NO deberia
+ *  moverse en la tarjeta final: el canal de CA es razonometrico, el bias sale
+ *  del mismo riel de 5 V y se cancela. Que cambiara solo 0.3 % mientras el de
+ *  bateria cambio 5.9 % ya es evidencia de eso. Se confirma con el 7805.
+ */
+#define MV_POR_CUENTA_X100_RED  53100
 
 /*  Lo último que se midió de CA, para la foto del I2C (v3). Viven aquí y no
  *  dentro del lazo porque la foto se arma antes de recogerlos.
