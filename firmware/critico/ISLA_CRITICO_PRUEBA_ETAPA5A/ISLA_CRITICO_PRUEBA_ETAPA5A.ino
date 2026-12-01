@@ -349,17 +349,6 @@
  *  con la misma constante de `bateria.h` para que no haya dos verdades:
  *      1023 cuentas = 73.0 V
  */
-#include "bateria.h"            // solo por BAT_DV_TOPE
-
-/*  Entero escalado a texto: (1234, 100) -> "12.34". Sin printf. */
-static void bat_fijo(uint32_t v, uint16_t div)
-{
-  Serial.print(v / div);
-  Serial.print('.');
-  uint32_t r = v % div;
-  for (uint16_t d = div / 10; d > 0; d /= 10) { Serial.print((uint8_t)(r / d)); r %= d; }
-}
-
 static uint16_t redDvFoto      = 0;   // red, decivolts (canal calibrado)
 static uint16_t invCuentasFoto = 0;   // inversor, CUENTAS (canal sin calibrar)
 
@@ -398,6 +387,7 @@ static uint16_t invCuentasFoto = 0;   // inversor, CUENTAS (canal sin calibrar)
 #include "fase_producto.h"
 #include "reloj_4us.h"
 #include "est_rms.h"    // ⚠️ aparte a propósito: ver el aviso adentro
+#include "bateria.h"   // sólo por BAT_DV_TOPE: la escala del divisor de A3
 
 /*  Base de tiempo de la prueba: los desbordes del propio SPWM.
  *  F_CPU / (2 × TOP) = 16 000 000 / 666 = 24 024 por segundo.
@@ -634,6 +624,28 @@ void setup()
 }
 
 // ================================== LAZO =====================================
+
+/*  Entero escalado a texto: (1234, 100) -> "12.34". Sin printf, que en el AVR
+ *  se lleva 1.5 kB de flash para esto.
+ *
+ *  ⚠️ VA AQUI ABAJO Y NO ARRIBA, Y NO ES CAPRICHO. El IDE de Arduino genera
+ *  los prototipos de todas las funciones del .ino y los inserta justo antes
+ *  de la PRIMERA definicion de funcion del archivo. Si esta funcion se define
+ *  antes de `struct Serie`, el prototipo de `cero(Serie&)` se genera donde
+ *  `Serie` todavia no existe y el IDE falla con
+ *      "variable or field 'cero' declared void"
+ *  -- un error que apunta a `cero()`, que no tiene nada que ver.
+ *
+ *  Regla para este archivo: ninguna funcion nueva antes de las definiciones
+ *  de tipos.
+ */
+static void bat_fijo(uint32_t v, uint16_t div)
+{
+  Serial.print(v / div);
+  Serial.print('.');
+  uint32_t r = v % div;
+  for (uint16_t d = div / 10; d > 0; d /= 10) { Serial.print((uint8_t)(r / d)); r %= d; }
+}
 
 void loop()
 {
