@@ -330,6 +330,12 @@
  */
 #define MV_POR_CUENTA_X100_RED  52954
 
+/*  Lo último que se midió de CA, para la foto del I2C (v3). Viven aquí y no
+ *  dentro del lazo porque la foto se arma antes de recogerlos.
+ */
+static uint16_t redDvFoto      = 0;   // red, decivolts (canal calibrado)
+static uint16_t invCuentasFoto = 0;   // inversor, CUENTAS (canal sin calibrar)
+
 /*  El inversor no se puede calibrar todavía: sin etapa de potencia, A0 está
  *  al aire. Y ojo con lo que lee mientras tanto — ver la nota de la etapa 4
  *  sobre el canal que lee a su vecino.
@@ -641,7 +647,17 @@ void loop()
    *  vueltas regresa en seguida. Los valores van fijos: esta etapa mide el
    *  COSTO del tráfico, no el contenido.
    */
-  enlace_atender(0, 0, false, 480, 0, 0, false);
+  /*  v3: ahora la foto lleva CONTENIDO, no sólo relleno. La red va en
+   *  decivolts porque su canal está calibrado; el inversor va en CUENTAS
+   *  CRUDAS porque el suyo no lo está (`MV_POR_CUENTA_X100_INV = 0`), y
+   *  mandar volts inventados sería peor que mandar la cuenta honesta.
+   *
+   *  Los valores son los de la vuelta anterior: el lazo gira >10 000 veces
+   *  por segundo y las ventanas cierran 120, así que el desfase es ruido.
+   */
+  enlace_atender(0, 0, false, 480, 0, 0, false,
+                 redDvFoto, invCuentasFoto,
+                 sct_corriente_ma(), sct_pinza_presente());
 
   /*  Las ventanas de RMS ya cerradas. Se recogen en cada vuelta: cierran 120
    *  veces por segundo y el lazo gira más de 10 000, así que sobra margen
@@ -663,8 +679,15 @@ void loop()
     pll_atender();
   fase_atender();   // detector por producto: drena el anillo y multiplica   // el PLL vive en el lazo, ni una linea en una ISR
 
-    if (rms_recoger(RMS_INV, &r, &cd, &n)) est_mete(est[RMS_INV], r, cd, n);
-    if (rms_recoger(RMS_RED, &r, &cd, &n)) est_mete(est[RMS_RED], r, cd, n);
+    if (rms_recoger(RMS_INV, &r, &cd, &n)) {
+      est_mete(est[RMS_INV], r, cd, n);
+      invCuentasFoto = r;                    // v3: sin calibrar, van cuentas
+    }
+    if (rms_recoger(RMS_RED, &r, &cd, &n)) {
+      est_mete(est[RMS_RED], r, cd, n);
+      /*  cuentas -> decivolts. 1023 x 52954 = 54.2 M: cabe en uint32. */
+      redDvFoto = (uint16_t)(((uint32_t)r * MV_POR_CUENTA_X100_RED) / 10000UL);
+    }
   }
 
   /*  SECCIÓN CRÍTICA MÍNIMA — ésta es la diferencia de la v5.

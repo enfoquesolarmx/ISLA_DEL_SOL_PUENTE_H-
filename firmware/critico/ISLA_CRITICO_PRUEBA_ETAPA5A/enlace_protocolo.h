@@ -36,9 +36,34 @@
 #include <stdint.h>
 
 constexpr uint8_t ENLACE_DIRECCION_CRITICO = 0x20;
-constexpr uint8_t ENLACE_VERSION           = 2;
+constexpr uint8_t ENLACE_VERSION           = 3;
 constexpr uint8_t ENLACE_LARGO_COMANDO     = 4;
-constexpr uint8_t ENLACE_LARGO_ESTADO      = 16;
+constexpr uint8_t ENLACE_LARGO_ESTADO      = 22;
+
+/*  LA FOTO, VERSION 3 -- 21 bytes de datos y el CRC8 al final.
+ *
+ *    [0] version   [1] secuencia   [2] eco
+ *    [3] banderas: b0 spwm activo  b1 detenido por P9  b2 50 Hz
+ *                  b3 PINZA PRESENTE (v3)  b4-b5 perfil  b6 rechazado
+ *    [4] estado P9    [5] dt
+ *    [6..7] ciclos    [8..9] ADC de P9    [10..11] amplitud max
+ *    [12..13] bateria, decivolts          [14] estado de bateria
+ *    [15..16] RED, DECIVOLTS              <- v3
+ *    [17..18] INVERSOR, CUENTAS CRUDAS    <- v3
+ *    [19..20] CORRIENTE, mA               <- v3
+ *    [21] CRC8 de [0..20]
+ *
+ *  ⚠️ POR QUE LA RED VA EN VOLTS Y EL INVERSOR EN CUENTAS. El canal de red
+ *  esta calibrado (MV_POR_CUENTA_X100_RED = 52954, contra un Fluke); el del
+ *  inversor NO -- su constante sigue en 0, que es como este sketch marca "sin
+ *  calibrar". Mandar volts inventados seria peor que mandar la cuenta
+ *  honesta. El dia que se calibre, el campo pasa a decivolts y la version
+ *  sube a 4.
+ *
+ *  ⚠️ Cambiar de version obliga a reprogramar LOS DOS micros: los campos se
+ *  recorrieron, y leerlos con el mapa viejo da numeros creibles. Para eso
+ *  esta el byte [0] -- el AUX debe NEGARSE si no coincide, no interpretar.
+ */
 constexpr uint8_t ENLACE_CMD_PING          = 0x01;
 constexpr uint8_t ENLACE_CMD_PERFIL        = 0x02;
 
