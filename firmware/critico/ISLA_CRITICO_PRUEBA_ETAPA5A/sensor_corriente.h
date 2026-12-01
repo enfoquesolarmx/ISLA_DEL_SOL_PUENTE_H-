@@ -82,6 +82,30 @@
 /*  Cuántas veces pasa el cable por la ventana de la pinza. Con 2 vueltas un
  *  -030 se comporta como un -015. Si algún día se consigue el -015, aquí van
  *  30 → 15 y 2 → 1, y no se toca nada más.
+ *
+ *  ⚠️ ESTE NÚMERO Y EL CABLE TIENEN QUE COINCIDIR, Y NADIE LO VIGILA.
+ *
+ *      lectura = corriente real × (vueltas FÍSICAS / SCT_VUELTAS)
+ *
+ *  No hay manera de que el software pregunte cuántas vueltas dio el cable,
+ *  así que un desacuerdo es un error SILENCIOSO: el número sale creíble, con
+ *  sus decimales, y está al doble o a la mitad.
+ *
+ *  ✅ MEDIDO EL 1-dic-2026, y es justo el error que se predijo:
+ *      tetera Hamilton Beach 40852, 1500 W
+ *      Fluke 324 Plus de gancho ......... 12 000 mA
+ *      este canal ........................ 6 304 mA     <- la MITAD
+ *      una vuelta física contra SCT_VUELTAS = 2  →  1/2 ✓
+ *
+ *  ⚠️ Y QUEDA ESCRITO EN QUÉ DIRECCIÓN, porque el 1-dic se dijo al revés en
+ *  el LEEME del banco («con una sola vuelta todo va al doble»): va a la
+ *  MITAD. Menos vueltas físicas que las configuradas = lectura BAJA. El
+ *  divisor está en la constante, no en el cobre.
+ *
+ *  Con las dos vueltas ya puestas y la misma tetera, este canal debe decir
+ *  **12 752 mA**: el doble exacto de los 6 304, más el +6.3 % de AVCC.
+ *
+ *  📌 Serigrafía propuesta junto al jack: «SCT-013-030 — 2 VUELTAS».
  */
 #define SCT_VUELTAS          2
 
