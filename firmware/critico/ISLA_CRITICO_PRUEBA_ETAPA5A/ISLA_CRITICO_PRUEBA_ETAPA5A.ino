@@ -328,7 +328,37 @@
  *  bandgap de 1.1 V con AVCC como referencia para que el firmware sepa cuánto
  *  vale AVCC— va como revisión de DC-006 y DC-025, con su propia corrida.
  */
-#define MV_POR_CUENTA_X100_RED  52954
+/*  Recalibrado en banco el 30-nov-2026 (era 52954), contra un Handtek: los
+ *  dos leen 120.0 V, o sea que no hay error sistematico.
+ *
+ *  ⚠️ DE PROTOTIPADO, igual que el de bateria -- pero este NO deberia
+ *  moverse en la tarjeta final: el canal de CA es razonometrico, el bias sale
+ *  del mismo riel de 5 V y se cancela. Que cambiara solo 0.3 % mientras el de
+ *  bateria cambio 5.9 % ya es evidencia de eso. Se confirma con el 7805.
+ */
+#define MV_POR_CUENTA_X100_RED  53100
+
+/*  Lo último que se midió de CA, para la foto del I2C (v3). Viven aquí y no
+ *  dentro del lazo porque la foto se arma antes de recogerlos.
+ */
+/*  LA BATERIA EN ESTE SKETCH SE LEE POR LA ROTACION, NO CON analogRead().
+ *
+ *  `bateria.cpp` usa `analogRead(A3)`, y aqui eso seria un error grave: el
+ *  ADC lo maneja la ISR de la portadora con su rotacion de canales, y
+ *  `analogRead` le cambiaria el ADMUX a media vuelta. La muestra siguiente
+ *  del SPWM llegaria del canal equivocado -- una "anomalia" que nos habriamos
+ *  pasado horas buscando en el analizador.
+ *
+ *  (En produccion si funciona con `analogRead`, y no es contradiccion: ese
+ *  sketch NO incluye `adc_portadora`. Son dos formas distintas de manejar el
+ *  ADC y no se pueden mezclar.)
+ *
+ *  Aqui se lee la ranura que la rotacion ya llena, y la conversion se hace
+ *  con la misma constante de `bateria.h` para que no haya dos verdades:
+ *      1023 cuentas = 73.0 V
+ */
+static uint16_t redDvFoto      = 0;   // red, decivolts (canal calibrado)
+static uint16_t invCuentasFoto = 0;   // inversor, CUENTAS (canal sin calibrar)
 
 /*  El inversor no se puede calibrar todavía: sin etapa de potencia, A0 está
  *  al aire. Y ojo con lo que lee mientras tanto — ver la nota de la etapa 4
@@ -365,6 +395,7 @@
 #include "fase_producto.h"
 #include "reloj_4us.h"
 #include "est_rms.h"    // ⚠️ aparte a propósito: ver el aviso adentro
+#include "bateria.h"   // sólo por BAT_DV_TOPE: la escala del divisor de A3
 
 /*  Base de tiempo de la prueba: los desbordes del propio SPWM.
  *  F_CPU / (2 × TOP) = 16 000 000 / 666 = 24 024 por segundo.
@@ -602,6 +633,28 @@ void setup()
 
 // ================================== LAZO =====================================
 
+/*  Entero escalado a texto: (1234, 100) -> "12.34". Sin printf, que en el AVR
+ *  se lleva 1.5 kB de flash para esto.
+ *
+ *  ⚠️ VA AQUI ABAJO Y NO ARRIBA, Y NO ES CAPRICHO. El IDE de Arduino genera
+ *  los prototipos de todas las funciones del .ino y los inserta justo antes
+ *  de la PRIMERA definicion de funcion del archivo. Si esta funcion se define
+ *  antes de `struct Serie`, el prototipo de `cero(Serie&)` se genera donde
+ *  `Serie` todavia no existe y el IDE falla con
+ *      "variable or field 'cero' declared void"
+ *  -- un error que apunta a `cero()`, que no tiene nada que ver.
+ *
+ *  Regla para este archivo: ninguna funcion nueva antes de las definiciones
+ *  de tipos.
+ */
+static void bat_fijo(uint32_t v, uint16_t div)
+{
+  Serial.print(v / div);
+  Serial.print('.');
+  uint32_t r = v % div;
+  for (uint16_t d = div / 10; d > 0; d /= 10) { Serial.print((uint8_t)(r / d)); r %= d; }
+}
+
 void loop()
 {
   /*  Tecla  p  : pide o suelta el enganche de fase.
@@ -641,7 +694,50 @@ void loop()
    *  vueltas regresa en seguida. Los valores van fijos: esta etapa mide el
    *  COSTO del tráfico, no el contenido.
    */
-  enlace_atender(0, 0, false, 480, 0, 0, false);
+  /*  v3: ahora la foto lleva CONTENIDO, no sólo relleno. La red va en
+   *  decivolts porque su canal está calibrado; el inversor va en CUENTAS
+   *  CRUDAS porque el suyo no lo está (`MV_POR_CUENTA_X100_INV = 0`), y
+   *  mandar volts inventados sería peor que mandar la cuenta honesta.
+   *
+   *  Los valores son los de la vuelta anterior: el lazo gira >10 000 veces
+   *  por segundo y las ventanas cierran 120, así que el desfase es ruido.
+   */
+  /*  La bateria, de la ranura que llena la rotacion. */
+  const uint16_t batCuentas = adc_cuentas(ADC_RANURA_BAT);
+  const uint16_t batDv = (uint16_t)(((uint32_t)batCuentas * BAT_DV_TOPE + 511) / 1023);
+
+  enlace_atender(0, 0, false, batDv, 0, 0, false,
+                 redDvFoto, invCuentasFoto,
+                 sct_corriente_ma(), sct_pinza_presente());
+
+  /* ---- CALIBRACION DEL CANAL DE BATERIA, un renglon por segundo ----------
+   *
+   *  Lo que hace falta para levantar la recta con una fuente variable: la
+   *  CUENTA cruda, los volts en el pin y los volts de bateria. Se compara la
+   *  tercera columna contra el multimetro.
+   *
+   *  ⚠️ El instrumento limitante es el multimetro, no el ADC: una cuenta son
+   *  71 mV referidos a la bateria, y un multimetro economico anda en +-250 mV
+   *  a 48 V. Por eso se levantan seis u ocho puntos y se ajusta una recta, en
+   *  vez de confiar en uno solo.
+   *
+   *  ⚠️ Y hay que esperar entre puntos: con R3 de 47 k y C1 de 1 uF la
+   *  constante son ~56 ms, o sea ~250 ms para asentar. Leer enseguida de
+   *  mover la perilla se ve igual que un error de ganancia.
+   */
+  {
+    static uint32_t tBat = 0;
+    if (millis() - tBat >= 1000) {
+      tBat = millis();
+      Serial.print(F("BAT  "));
+      Serial.print(batCuentas);
+      Serial.print(F(" cuentas   pin "));
+      bat_fijo((uint32_t)batCuentas * 5000UL / 1023UL, 1000);
+      Serial.print(F(" V   bateria "));
+      bat_fijo(batDv, 10);
+      Serial.println(F(" V"));
+    }
+  }
 
   /*  Las ventanas de RMS ya cerradas. Se recogen en cada vuelta: cierran 120
    *  veces por segundo y el lazo gira más de 10 000, así que sobra margen
@@ -663,8 +759,15 @@ void loop()
     pll_atender();
   fase_atender();   // detector por producto: drena el anillo y multiplica   // el PLL vive en el lazo, ni una linea en una ISR
 
-    if (rms_recoger(RMS_INV, &r, &cd, &n)) est_mete(est[RMS_INV], r, cd, n);
-    if (rms_recoger(RMS_RED, &r, &cd, &n)) est_mete(est[RMS_RED], r, cd, n);
+    if (rms_recoger(RMS_INV, &r, &cd, &n)) {
+      est_mete(est[RMS_INV], r, cd, n);
+      invCuentasFoto = r;                    // v3: sin calibrar, van cuentas
+    }
+    if (rms_recoger(RMS_RED, &r, &cd, &n)) {
+      est_mete(est[RMS_RED], r, cd, n);
+      /*  cuentas -> decivolts. 1023 x 52954 = 54.2 M: cabe en uint32. */
+      redDvFoto = (uint16_t)(((uint32_t)r * MV_POR_CUENTA_X100_RED) / 10000UL);
+    }
   }
 
   /*  SECCIÓN CRÍTICA MÍNIMA — ésta es la diferencia de la v5.

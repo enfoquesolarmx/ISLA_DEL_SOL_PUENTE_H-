@@ -49,7 +49,44 @@
 #include <stdint.h>
 #include "perfiles_bateria.h"
 
-constexpr uint16_t BAT_DV_TOPE          = 730;   // 1023 cuentas = 73.0 V
+constexpr uint16_t BAT_DV_TOPE          = 687;   // 1023 cuentas = 68.7 V
+/*  ⚠️⚠️ ESTE VALOR ES DE PROTOTIPADO, NO ES LA CALIBRACION FINAL.
+ *
+ *  Se midio sobre un Nano alimentado por USB, y ahi el riel de 5 V esta
+ *  detras de un diodo Schottky desde VBUS: 5.0 menos ~0.3 de caida. El canal
+ *  de bateria NO es razonometrico --mide un valor absoluto contra AVCC-- asi
+ *  que esta constante absorbio ese riel caido.
+ *
+ *  Y los numeros lo confirman sin lugar a duda:
+ *      687 implica AVCC = 5.00 x 687/730 = 4.705 V, que es justo lo que da un
+ *      Nano por USB. Y 687 x 5.00/4.705 = 730, el teorico EXACTO del divisor.
+ *
+ *  PREDICCION FALSABLE para cuando se arme la tarjeta fisica con su 7805
+ *  lineal a 5.00 V:  BAT_DV_TOPE debe volver a ~730. Si en esa calibracion
+ *  final cae en otro lado, hay algo mas que el riel y hay que buscarlo.
+ *
+ *  📌 LA CALIBRACION FINAL SE HACE SOBRE LA TARJETA FISICA, con el 7805 y
+ *  midiendo AVCC en el pin. Hasta entonces, 687 sirve para el banco y para
+ *  nada mas.
+ *
+ *  ⚠️ El de CA (MV_POR_CUENTA_X100_RED) NO deberia moverse con el cambio de
+ *  riel: ese canal SI es razonometrico, porque el bias sale del mismo 5 V y
+ *  se cancela. Eso tambien es falsable -- si en la tarjeta final el de CA se
+ *  mueve tanto como el de bateria, la suposicion razonometrica esta mal.
+ *
+ *  MEDIDO EN BANCO el 30-nov-2026 contra una fuente variable y un Handtek,
+ *  con los componentes fisicos de esta tarjeta. Era 730 --el valor teorico
+ *  del divisor 68k+68k/10k con AVCC de 5.00 V exactos-- y el banco dijo 687:
+ *  un 5.9 % abajo.
+ *
+ *  ⚠️ ESE 5.9 % NO ES TOLERANCIA DE RESISTENCIAS, es demasiado para el 1 %.
+ *  Dos explicaciones, y se distinguen midiendo AVCC en el pin:
+ *      a) AVCC no son 5.00 V sino ~4.705  -> el divisor esta bien
+ *      b) AVCC si son 5.00                -> el divisor real es 1/13.74
+ *  Importa cual: si es (a), esta constante se mueve con el riel, y hay que
+ *  revisar por que un regulador de 5 V entrega 4.7. Si es (b), es cobre y no
+ *  se mueve. Pendiente de medir.
+ */
 constexpr uint16_t BAT_CUENTAS_R4_ABIERTA = 1000; // ≥ 71.4 V: R4 abierta o batería imposible
 constexpr uint8_t  BAT_LECTURAS         = 8;
 constexpr uint16_t BAT_PERIODO_MS       = 50;

@@ -50,7 +50,9 @@ void enlace_iniciar(void)
 
 void enlace_atender(uint8_t estadoP9, uint16_t adcP9, bool detenidoPorP9,
                     uint16_t bateriaDv, uint8_t estadoBateria,
-                    uint8_t perfilBateria, bool perfilRechazado)
+                    uint8_t perfilBateria, bool perfilRechazado,
+                    uint16_t redDv, uint16_t invCuentas,
+                    uint16_t corrMa, bool pinzaPresente)
 {
   if (millis() - tEnvio < ENLACE_MS_ENTRE_ENVIOS) {
     // Entre envíos sólo se vigila la presencia del AUX.
@@ -78,6 +80,7 @@ void enlace_atender(uint8_t estadoP9, uint16_t adcP9, bool detenidoPorP9,
   f[2] = eco;
   f[3] = (spwm_activo() ? 1 : 0) | (detenidoPorP9 ? 2 : 0)
        | (spwm_frecuencia_hz() == LINEA_50_HZ ? 4 : 0)
+       | (pinzaPresente ? 8 : 0)                       // v3: bit 3
        | ((perfilBateria & 3) << 4) | (perfilRechazado ? 0x40 : 0);
   f[4] = estadoP9;
   f[5] = spwm_dt_cuentas();
@@ -86,7 +89,10 @@ void enlace_atender(uint8_t estadoP9, uint16_t adcP9, bool detenidoPorP9,
   f[10] = amax & 0xFF;       f[11] = amax >> 8;
   f[12] = bateriaDv & 0xFF;  f[13] = bateriaDv >> 8;
   f[14] = estadoBateria;
-  f[15] = enlace_crc8(f, 15);
+  f[15] = redDv & 0xFF;       f[16] = redDv >> 8;        // v3: red, decivolts
+  f[17] = invCuentas & 0xFF;  f[18] = invCuentas >> 8;   // v3: inversor, CUENTAS
+  f[19] = corrMa & 0xFF;      f[20] = corrMa >> 8;       // v3: pinza, mA
+  f[ENLACE_LARGO_ESTADO - 1] = enlace_crc8(f, ENLACE_LARGO_ESTADO - 1);
 
   const uint32_t t0 = micros();
 

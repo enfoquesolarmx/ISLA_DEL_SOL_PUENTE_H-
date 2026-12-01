@@ -113,7 +113,9 @@ void enlace_iniciar(void);
  */
 void enlace_atender(uint8_t estadoP9, uint16_t adcP9, bool detenidoPorP9,
                     uint16_t bateriaDv, uint8_t estadoBateria,
-                    uint8_t perfilBateria, bool perfilRechazado);
+                    uint8_t perfilBateria, bool perfilRechazado,
+                    uint16_t redDv, uint16_t invCuentas,
+                    uint16_t corrMa, bool pinzaPresente);
 
 uint16_t enlace_envios_ok(void);      // transferencias completas y válidas
 uint16_t enlace_envios_malos(void);   // el AUX contestó con CRC malo
