@@ -299,14 +299,14 @@ static uint16_t u16de(const uint8_t *p) { return (uint16_t)(p[0] | ((uint16_t)p[
  *  pantalla era mas rapida que el ojo.
  *
  *  Ahora se promedian TODAS las fotos recibidas en el intervalo y se pinta
- *  una vez cada 400 ms. El promedio no es maquillaje: es lo que hace un
+ *  una vez cada 500 ms -- dos por segundo. El promedio no es maquillaje: es lo que hace un
  *  multimetro de panel, y la verdad cruda sigue saliendo completa por el
  *  serial del CRITICO, que es donde se calibra.
  */
 static uint32_t accRed = 0, accBat = 0, accInv = 0, accCor = 0;
 static uint16_t accN = 0;
 
-#define PANEL_REFRESCO_MS  400
+#define PANEL_REFRESCO_MS  500   /* dos veces por segundo */
 
 static void armaPantalla(void)
 {
