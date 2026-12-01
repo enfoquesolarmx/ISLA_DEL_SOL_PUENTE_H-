@@ -706,9 +706,51 @@ void loop()
   const uint16_t batCuentas = adc_cuentas(ADC_RANURA_BAT);
   const uint16_t batDv = (uint16_t)(((uint32_t)batCuentas * BAT_DV_TOPE + 511) / 1023);
 
+  /*  v4: LOS CONTADORES DE LA CACERÍA, LEÍDOS CON LAS INTERRUPCIONES APAGADAS
+   *
+   *  Son `volatile uint16_t` y el AVR los lee en DOS instrucciones. Si la ISR
+   *  entra entre las dos y hace carry, el lazo se lleva el byte bajo nuevo con
+   *  el alto viejo: un valor que no existió nunca. En un contador que sólo
+   *  sube, el error es de 256 justos -- o sea un número redondo y creíble, que
+   *  es la peor clase de número falso. Tres lecturas no cuestan nada aquí; el
+   *  lazo gira >10 000 veces por segundo y esto corre una vez cada 100 ms.
+   */
+  /*  ⚠️ `isr_t0_max` NO ES UN MAXIMO DE POR VIDA: EL REPORTE SERIAL LO BORRA.
+   *
+   *  Abajo, en el reporte de cada segundo, va un
+   *      ATOMIC_BLOCK { t0max = isr_t0_max; isr_t0_max = 0; }
+   *  o sea que ese contador es el peor caso DEL SEGUNDO, y el reporte se lo
+   *  lleva. Si la foto lo mandara crudo, el LCD mostraria un diente de sierra
+   *  --de 0 al pico y de regreso-- y, peor, **el numero del LCD dependeria de
+   *  si el monitor serial esta abierto o no**, porque si nadie reportea nadie
+   *  borra. Un instrumento cuyo significado cambia segun quien lo este
+   *  mirando no sirve para dejarlo corriendo solo.
+   *
+   *  Asi que la foto se queda con su PROPIO maximo, acumulado aqui en el lazo
+   *  y que nadie borra. Cuesta cero ciclos de ISR, que es lo que importa
+   *  cuando el margen del periodo son 8 ciclos.
+   *
+   *  Su unico punto ciego, dicho para que nadie lo descubra a la mala: un
+   *  pico que ocurra y sea borrado por el reporte ANTES de que la foto
+   *  alcance a verlo. La foto sale cada 100 ms y el reporte cada 1000, asi
+   *  que la foto muestrea diez veces por ventana de borrado; solo se pierde
+   *  un pico en los ultimos <100 ms antes de un reporte.
+   */
+  static uint16_t latMaxFoto = 0;
+
+  EnlaceAnomalias anom;
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+    anom.isrSobrepasos = isr_sobrepasos;
+    const uint16_t lat = isr_t0_max;      // se LEE, no se borra: es del reporte
+    if (lat > latMaxFoto) latMaxFoto = lat;
+  }
+  anom.isrLatMax   = latMaxFoto;
+  anom.adcPerdidas = adc_perdidas();   // el accesor ya lo lee protegido
+
   enlace_atender(0, 0, false, batDv, 0, 0, false,
                  redDvFoto, invCuentasFoto,
-                 sct_corriente_ma(), sct_pinza_presente());
+                 sct_corriente_ma(), sct_pinza_presente(),
+                 anom);
 
   /* ---- CALIBRACION DEL CANAL DE BATERIA, un renglon por segundo ----------
    *

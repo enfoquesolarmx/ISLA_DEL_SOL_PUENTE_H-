@@ -52,7 +52,8 @@ void enlace_atender(uint8_t estadoP9, uint16_t adcP9, bool detenidoPorP9,
                     uint16_t bateriaDv, uint8_t estadoBateria,
                     uint8_t perfilBateria, bool perfilRechazado,
                     uint16_t redDv, uint16_t invCuentas,
-                    uint16_t corrMa, bool pinzaPresente)
+                    uint16_t corrMa, bool pinzaPresente,
+                    const EnlaceAnomalias &an)
 {
   if (millis() - tEnvio < ENLACE_MS_ENTRE_ENVIOS) {
     // Entre envíos sólo se vigila la presencia del AUX.
@@ -92,6 +93,19 @@ void enlace_atender(uint8_t estadoP9, uint16_t adcP9, bool detenidoPorP9,
   f[15] = redDv & 0xFF;       f[16] = redDv >> 8;        // v3: red, decivolts
   f[17] = invCuentas & 0xFF;  f[18] = invCuentas >> 8;   // v3: inversor, CUENTAS
   f[19] = corrMa & 0xFF;      f[20] = corrMa >> 8;       // v3: pinza, mA
+
+  /*  v4: los cuatro contadores de la cacería. Ver enlace_protocolo.h.
+   *
+   *  ⚠️ `usMax` es el de la transferencia ANTERIOR, no el de ésta -- la de
+   *  ahora no ha pasado todavía. Eso no es un defecto: lo que interesa es el
+   *  peor caso acumulado, y un valor atrasado 100 ms no cambia un máximo con
+   *  retención. Pero explica por qué en la PRIMERA foto sale 0.
+   */
+  f[21] = an.isrSobrepasos & 0xFF;  f[22] = an.isrSobrepasos >> 8;
+  f[23] = an.isrLatMax     & 0xFF;  f[24] = an.isrLatMax     >> 8;
+  f[25] = an.adcPerdidas   & 0xFF;  f[26] = an.adcPerdidas   >> 8;
+  f[27] = usMax            & 0xFF;  f[28] = usMax            >> 8;
+
   f[ENLACE_LARGO_ESTADO - 1] = enlace_crc8(f, ENLACE_LARGO_ESTADO - 1);
 
   const uint32_t t0 = micros();

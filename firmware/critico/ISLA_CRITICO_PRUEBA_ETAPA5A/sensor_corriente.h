@@ -85,9 +85,24 @@
  */
 #define SCT_VUELTAS          2
 
-/*  Piso de ruido supuesto, en cuentas de RMS. ⏳ PENDIENTE DE MEDIR: pinza
- *  cerrada en el aire y leer el RMS. Abajo de este valor el canal reporta
+/*  Piso de ruido, en cuentas de RMS. Abajo de este valor el canal reporta
  *  cero en vez de inventar una corriente que es su propio ruido.
+ *
+ *  ✅ MEDIDO EL 1-dic-2026, ya no es un supuesto. Pinza SCT-013-030 cerrada
+ *  en el aire, bias armado en protoboard, 27 reportes seguidos de un minuto:
+ *
+ *      PINZA 0 mA  CD=514  (bajo el piso de ruido)
+ *
+ *  El CD en 514 contra los 511 esperados (dentro de ±80) valida de un golpe
+ *  el divisor 10k/10k, los capacitores del bias, la resistencia de 1 kΩ y la
+ *  continuidad de las dos vueltas por la ventana -- el camino de CD hacia el
+ *  pin pasa por la bobina. Y los 0 mA sostenidos dicen que el RMS se queda en
+ *  0 o 1 cuentas: **el piso es <= 1 cuenta = 73 mA**, o sea que el supuesto
+ *  era bueno y la tabla de DC-013 vale tal como está.
+ *
+ *  ⚠️ Y esta medición es INMUNE al error de AVCC, a diferencia de las de la
+ *  batería y la red: el piso es una cuenta, y la conversión cuenta→mA del
+ *  firmware es determinista. No se va a mover cuando entre el 7805.
  */
 #define SCT_PISO_CUENTAS     1
 
