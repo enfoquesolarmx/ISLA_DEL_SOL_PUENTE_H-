@@ -706,9 +706,26 @@ void loop()
   const uint16_t batCuentas = adc_cuentas(ADC_RANURA_BAT);
   const uint16_t batDv = (uint16_t)(((uint32_t)batCuentas * BAT_DV_TOPE + 511) / 1023);
 
+  /*  v4: LOS CONTADORES DE LA CACERÍA, LEÍDOS CON LAS INTERRUPCIONES APAGADAS
+   *
+   *  Son `volatile uint16_t` y el AVR los lee en DOS instrucciones. Si la ISR
+   *  entra entre las dos y hace carry, el lazo se lleva el byte bajo nuevo con
+   *  el alto viejo: un valor que no existió nunca. En un contador que sólo
+   *  sube, el error es de 256 justos -- o sea un número redondo y creíble, que
+   *  es la peor clase de número falso. Tres lecturas no cuestan nada aquí; el
+   *  lazo gira >10 000 veces por segundo y esto corre una vez cada 100 ms.
+   */
+  EnlaceAnomalias anom;
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+    anom.isrSobrepasos = isr_sobrepasos;
+    anom.isrLatMax     = isr_t0_max;
+  }
+  anom.adcPerdidas = adc_perdidas();   // el accesor ya lo lee protegido
+
   enlace_atender(0, 0, false, batDv, 0, 0, false,
                  redDvFoto, invCuentasFoto,
-                 sct_corriente_ma(), sct_pinza_presente());
+                 sct_corriente_ma(), sct_pinza_presente(),
+                 anom);
 
   /* ---- CALIBRACION DEL CANAL DE BATERIA, un renglon por segundo ----------
    *

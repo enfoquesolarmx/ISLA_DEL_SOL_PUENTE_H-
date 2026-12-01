@@ -303,6 +303,13 @@ static uint16_t u16de(const uint8_t *p) { return (uint16_t)(p[0] | ((uint16_t)p[
  *  multimetro de panel, y la verdad cruda sigue saliendo completa por el
  *  serial del CRITICO, que es donde se calibra.
  */
+/*  `accInv` SE SIGUE ACUMULANDO PERO YA NO SE PINTA, y queda dicho aqui para
+ *  que nadie lo tome por un olvido. En la v3 el renglon 1 mostraba las cuentas
+ *  crudas de A0; ahora ese renglon lleva la medicion (I y P), que es lo que se
+ *  pidio. Las cuentas del inversor no se perdieron -- siguen saliendo
+ *  completas por el serial del CRITICO, que es donde se calibra. El dia que
+ *  MV_POR_CUENTA_X100_INV deje de ser 0, este acumulador ya esta listo.
+ */
 static uint32_t accRed = 0, accBat = 0, accInv = 0, accCor = 0;
 static uint16_t accN = 0;
 
@@ -321,33 +328,91 @@ static void armaPantalla(void)
   fija1(&l[14], 5, (uint16_t)(accBat / accN));    // bateria, decivolts
   panel_linea(0, l);
 
-  /*  Renglon 1: el inversor va en CUENTAS, con la 'c' a la vista, porque su
-   *  canal no esta calibrado. Mentir con una 'V' seria peor.
+  /*  Renglon 1: LA MEDICION.  I en mA y P en VA, los dos enteros.
+   *
+   *  ⚠️ POR QUE DICE "VA" Y NO "W". Esto es potencia APARENTE: el producto de
+   *  dos valores RMS medidos por separado. La potencia real necesita el
+   *  producto INSTANTANEO v(t)·i(t), que es lo que hace `fase_producto` en el
+   *  CRITICO. Con una carga resistiva --un foco-- VA y W coinciden; con una
+   *  fuente conmutada o un motor, no, y la diferencia es el factor de
+   *  potencia. Poner "W" aqui seria inventar un dato que no se midio.
+   *
+   *  ⚠️ Y EL VOLTAJE QUE SE USA ES EL DE LA RED (A6), NO EL DEL INVERSOR.
+   *  Asi que este VA sólo significa algo si la pinza abraza un conductor
+   *  alimentado por la RED -- el caso del banco, y el modo CARGADOR. En modo
+   *  inversor el voltaje que corresponde es A0, cuyo canal todavia tiene su
+   *  constante en 0 (sin calibrar). El dia que se calibre A0, aqui se escoge
+   *  segun quien este alimentando.
    */
-  memcpy_P(l, PSTR("INV      c  I     A "), PANEL_COLS);
-  entero(&l[3], 6, (uint16_t)(accInv / accN));     // inversor, cuentas crudas
-  fija1(&l[13], 5, (uint16_t)((accCor / accN) / 100));  // mA -> A con un decimal
-  if (!(f[3] & 0x08)) { memcpy_P(&l[12], PSTR("sin pinza"), 9); }
+  memcpy_P(l, PSTR("I      mA  P      VA"), PANEL_COLS);
+  {
+    const uint16_t redDv = (uint16_t)(accRed / accN);
+    const uint16_t corMa = (uint16_t)(accCor / accN);
+    if (!(f[3] & 0x08)) {
+      /*  Sin pinza, `sct_corriente_ma()` devuelve 0. Un 0 se lee como "no hay
+       *  carga", que es una mentira distinta de "no hay sensor".
+       */
+      memcpy_P(&l[2], PSTR("AUSENTE"), 7);
+      memcpy_P(&l[15], PSTR("---  "), 5);
+    } else {
+      entero(&l[2], 5, corMa);
+      /*  VA = (dV/10) × (mA/1000) = dV × mA / 10000.  En 32 bits: el peor
+       *  caso realista es 1400 dV × 20000 mA = 2.8e7, que cabe de sobra.
+       */
+      entero(&l[13], 5, (uint16_t)(((uint32_t)redDv * corMa) / 10000UL));
+    }
+  }
   panel_linea(1, l);
 
-  /*  Renglon 2: lo que hace el puente. */
-  memcpy_P(l, PSTR("SPWM      Hz AMX    "), PANEL_COLS);
-  memcpy_P(&l[5], (f[3] & 0x01) ? PSTR("ON ") : PSTR("off"), 3);
-  memcpy_P(&l[9], (f[3] & 0x04) ? PSTR("50") : PSTR("60"), 2);
-  entero(&l[16], 4, u16de(&f[10]));
+  /*  Renglon 2: LOS DOS NUMEROS DE TIEMPO, que son los que se mueven.
+   *
+   *    LAT = peor latencia de entrada a la ISR del SPWM, en ciclos de CPU.
+   *          Piso 43 (vector + prologo + traza). Techo 666 = 2 × TOP, el
+   *          periodo entero de la portadora: pasarse de ahi ES un sobrepaso.
+   *    I2C = la transferencia mas lenta que ha sufrido el CRITICO, en µs. Es
+   *          la ventana en que el lazo esta CIEGO, y la causa raiz candidata
+   *          de todo lo de abajo.
+   *
+   *  Los dos son maximos con retencion: nunca bajan. Eso es a proposito --
+   *  asi se puede dejar corriendo una hora y volver a ver.
+   */
+  memcpy_P(l, PSTR("LAT     c  I2C     u"), PANEL_COLS);
+  entero(&l[4],  4, u16de(&f[23]));    // v4: isr_t0_max, ciclos
+  entero(&l[15], 4, u16de(&f[27]));    // v4: enlace_us_max, µs
   panel_linea(2, l);
 
-  /*  Renglon 3: la salud del enlace. Sin esto no se sabe si los numeros de
-   *  arriba son de ahora o de hace medio minuto.
+  /*  Renglon 3: LOS DOS QUE TIENEN QUE SER CERO -- o un grito.
+   *
+   *  La jerarquia importa: si el enlace se cayo o la SPWM esta apagada, los
+   *  contadores de arriba no estan mal, estan SIN SENTIDO, y un cero en esa
+   *  condicion es la peor lectura posible porque parece una corrida buena.
+   *  Asi que en esos casos el renglon se sacrifica entero y avisa. Mismo
+   *  criterio que el renglon 1 con "AUSENTE".
    */
-  memcpy_P(l, PSTR("ENL          #      "), PANEL_COLS);
-  switch (enlace) {
-    case ENLACE_OK:        memcpy_P(&l[4], PSTR("OK      "), 8); break;
-    case ENLACE_PERDIDO:   memcpy_P(&l[4], PSTR("PERDIDO "), 8); break;
-    case ENLACE_CONGELADO: memcpy_P(&l[4], PSTR("CONGELAD"), 8); break;
-    default:               memcpy_P(&l[4], PSTR("esperand"), 8); break;
+  /*  ⚠️ LOS AVISOS TAMBIEN VAN EN PSTR, y no es cosmetica. Un literal
+   *  `"..."` pasado a una funcion vive en RAM: el AVR no puede direccionar
+   *  flash con un `char*` normal, asi que el enlazador lo copia a .data al
+   *  arrancar. Cuatro avisos de 20 caracteres son 80 bytes de los 2048 --
+   *  medido: el compilado los delato como .data de 352 en vez de 272.
+   */
+  if (enlace == ENLACE_PERDIDO) {
+    memcpy_P(l, PSTR("ENLACE PERDIDO !!!!!"), PANEL_COLS);
+  } else if (enlace == ENLACE_CONGELADO) {
+    memcpy_P(l, PSTR("ENLACE CONGELADO !!!"), PANEL_COLS);
+  } else if (enlace != ENLACE_OK) {
+    memcpy_P(l, PSTR("ENLACE esperando... "), PANEL_COLS);
+  } else if (!(f[3] & 0x01)) {
+    memcpy_P(l, PSTR("SPWM OFF - SIN VALOR"), PANEL_COLS);
+  } else {
+    memcpy_P(l, PSTR("SOB     ADC     #   "), PANEL_COLS);
+    entero(&l[3],  3, u16de(&f[21]));   // v4: isr_sobrepasos  -- DEBE ser 0
+    entero(&l[11], 3, u16de(&f[25]));   // v4: adc_perdidas    -- DEBE ser 0
+    /*  Contador de vida, no total: `entero` con ancho 3 se queda con las tres
+     *  cifras bajas y tira las altas SIN AVISAR. El modulo lo hace explicito
+     *  -- lo que importa aqui es ver el numero moverse, no cuanto vale.
+     */
+    entero(&l[17], 3, (uint16_t)(fotos % 1000UL));
   }
-  entero(&l[14], 6, (uint16_t)fotos);
   panel_linea(3, l);
 }
 
