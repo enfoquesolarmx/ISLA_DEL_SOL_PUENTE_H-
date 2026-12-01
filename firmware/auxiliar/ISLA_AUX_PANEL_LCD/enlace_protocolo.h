@@ -53,19 +53,34 @@ constexpr uint8_t ENLACE_LARGO_ESTADO      = 30;
  *      actualización de OCR**. Eso no es una estadística, es un defecto de la
  *      onda. Cualquier valor distinto de 0 condena la corrida.
  *
- *    [23..24] LATENCIA MÁXIMA de entrada a la ISR, en ciclos de CPU, con
- *      retención de máximo. Dos cosas sumadas: el piso fijo (vector +
- *      prólogo + traza = 43, medido y clavado) y la ESPERA, que es lo que
- *      tardó otro en soltar las interrupciones. El presupuesto es
- *      CICLOS_CPU_PERIODO = 2 × TOP = **666 ciclos** a 24 kHz y 16 MHz:
+ *    [23..24] LATENCIA MÁXIMA de entrada a la ISR, en ciclos de CPU. Dos
+ *      cosas sumadas: el piso fijo (vector + prólogo + traza = 43, medido y
+ *      clavado) y la ESPERA, que es lo que tardó otro en soltar las
+ *      interrupciones. El presupuesto del periodo es CICLOS_CPU_PERIODO =
+ *      2 × TOP = **666 ciclos** a 24 kHz y 16 MHz:
  *          43        el piso, con el sistema en calma
- *          ~270      lo visto en banco el 24-nov con el histograma
- *          >491      lo que los sobrepasos demostraron ese mismo día
- *          666       el techo: más que esto ES un sobrepaso
- *      Se guarda DENTRO de la ISR a propósito. El histograma del lazo sólo
+ *          52        el PROMEDIO medido en banco el 1-dic (`entrada=43/52/…`)
+ *          380-431   el peor caso DE CADA SEGUNDO, medido el 1-dic
+ *          666       más que esto ES un sobrepaso, y lo cuenta [21..22]
+ *      Se guarda DENTRO de la ISR a propósito: el histograma del lazo sólo
  *      recoge una muestra por vuelta y durante una transferencia de I2C el
- *      lazo está detenido, así que **no ve las ~63 ISR de esa ventana** --
- *      justo las peores. El máximo muestreado subestimaba el real a la mitad.
+ *      lazo está detenido, así que **no ve las ~108 ISR de esa ventana** --
+ *      justo las peores. Por eso el histograma reporta `>220=0` mientras el
+ *      máximo de adentro dice 431.
+ *
+ *      ⚠️ ARRIBA DE 333 ESTE NÚMERO ES UN PISO, NO UNA MEDICIÓN. TCNT1 vive
+ *      en [0,333] y además BAJA; `SPWM_TCNT_DIR` desdobla la rampa leyéndolo
+ *      dos veces, lo que lleva el alcance a 666, pero pasando 333 el
+ *      desdoblado ya no se puede verificar contra un piso conocido. El
+ *      firmware lo avisa solo: `!! entrada=387 cerca de TOP=333: el
+ *      instrumento pierde margen`. Un 431 significa «al menos 431». Para el
+ *      número real está el pin de traza y el analizador lógico, cuya base de
+ *      tiempo no da la vuelta en 333. Para eso existe ese pin.
+ *
+ *      ⚠️ Y NO ES UN MÁXIMO DE POR VIDA EN SU ORIGEN: el reporte serial se
+ *      lleva `isr_t0_max` y lo pone en cero cada segundo. Lo que viaja en la
+ *      foto es un máximo propio que el lazo acumula y que nadie borra, para
+ *      que el valor del LCD no dependa de si el monitor serial está abierto.
  *
  *    [25..26] PÉRDIDAS DE ADC. Disparos que cayeron con el ADC todavía
  *      ocupado. **Tiene que ser 0.** Y no es cosmético: las tres ventanas de

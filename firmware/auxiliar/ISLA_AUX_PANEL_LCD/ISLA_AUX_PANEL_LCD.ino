@@ -368,13 +368,25 @@ static void armaPantalla(void)
    *
    *    LAT = peor latencia de entrada a la ISR del SPWM, en ciclos de CPU.
    *          Piso 43 (vector + prologo + traza). Techo 666 = 2 × TOP, el
-   *          periodo entero de la portadora: pasarse de ahi ES un sobrepaso.
+   *          periodo entero de la portadora: pasarse de ahi ES un sobrepaso,
+   *          y eso lo cuenta SOB, no LAT.
+   *          Medido el 1-dic: promedio 52, peor caso por segundo 380-431.
+   *          ⚠️ ARRIBA DE 333 ES UN PISO, NO UNA MEDICION. TCNT1 vive en
+   *          [0,333] y baja; la macro desdobla la rampa hasta 666, pero
+   *          pasando 333 el desdoblado ya no se puede verificar contra un
+   *          piso conocido -- el propio CRITICO lo avisa por serial. Un 431
+   *          quiere decir "al menos 431". El numero real sale del pin de
+   *          traza con el analizador logico, que no da la vuelta en 333.
    *    I2C = la transferencia mas lenta que ha sufrido el CRITICO, en µs. Es
-   *          la ventana en que el lazo esta CIEGO, y la causa raiz candidata
-   *          de todo lo de abajo.
+   *          la ventana en que el lazo esta CIEGO. Medido: 4496 µs = 108
+   *          periodos de portadora. No afecta a la ISR --la onda sigue-- si
+   *          a sct_atender() y a las ventanas de RMS. Dos males distintos.
    *
-   *  Los dos son maximos con retencion: nunca bajan. Eso es a proposito --
-   *  asi se puede dejar corriendo una hora y volver a ver.
+   *  Los dos retienen el maximo y nunca bajan, pero por caminos distintos:
+   *  I2C lo retiene enlace_maestro, y LAT lo retiene el LAZO del CRITICO en
+   *  una variable propia -- porque el reporte serial le borra el contador de
+   *  la ISR cada segundo, y un numero que cambia de significado segun si el
+   *  monitor serial esta abierto no sirve para dejarlo corriendo solo.
    */
   memcpy_P(l, PSTR("LAT     c  I2C     u"), PANEL_COLS);
   entero(&l[4],  4, u16de(&f[23]));    // v4: isr_t0_max, ciclos
