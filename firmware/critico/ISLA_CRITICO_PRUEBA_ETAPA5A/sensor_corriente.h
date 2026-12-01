@@ -136,6 +136,40 @@
  *  **inmune a que AVCC se mueva** porque el divisor del bias cuelga del mismo
  *  riel que la referencia del ADC (DC-029).
  */
+/*  ✅ EL CIRCUITO DEL BIAS DE DC-013 QUEDO VALIDADO EN SITIO EL 1-dic-2026
+ *
+ *  Divisor 10k/10k con 10 uF + 100 nF, 1 kOhm en serie hacia A2 y 10 nF a
+ *  tierra en el pin, tal como lo propone DC-013. Tres evidencias:
+ *
+ *    1. CD en 513-514 contra los 511 esperados, sostenido. Ese solo numero
+ *       valida el divisor, los capacitores, el 1 kOhm y la continuidad por
+ *       la ventana -- el camino de CD hacia el pin pasa por la bobina.
+ *    2. Piso de ruido <= 1 cuenta, con la pinza en el aire Y despues sobre
+ *       un conductor vivo a 120 V con la casa andando.
+ *    3. Tres cargas reales contra dos patrones independientes que coinciden
+ *       entre si en 0.64 % (Fluke 324 Plus de gancho y el vatimetro del
+ *       inversor):
+ *           ventilador de piso    8 cuentas   Fluke 1.20 A  (cuantiz. +-12 %)
+ *           aspiradora           42 cuentas
+ *           tetera de 1500 W     86 cuentas   Fluke 12.00 A        (+-1.2 %)
+ *
+ *  La constante salida de la hoja de datos resulto correcta dentro del ~1 %,
+ *  que es el piso de exactitud de este banco. NO HAY NADA QUE AJUSTAR EN
+ *  ELLA. El unico error sistematico que queda es AVCC (ver SCT_AVCC_MV en el
+ *  .cpp), y es el mismo que comparten los canales de bateria y de red.
+ *
+ *  ⏳ CALIBRACION FINAL: POSPUESTA A PROPOSITO hasta que este el regulador
+ *  lineal de 5 V. Calibrar hoy seria grabar el riel del USB adentro de la
+ *  constante y tener que deshacerlo despues sin acordarse de por que --
+ *  exactamente lo que le paso a BAT_DV_TOPE (730 teoricos -> 687 ajustados
+ *  al USB -> pendiente de volver a ~730).
+ *
+ *  ⚠️ ALCANCE DE ESTE CANAL, para que nadie lo use para lo que no es: es un
+ *  SENSOR DE PROTECCION, no un medidor de energia. Con 2 vueltas su rango
+ *  util va de ~0.5 A a 25 A y abajo de 1 A es grueso por construccion (a
+ *  1.2 A son 17 cuentas, +-5.7 %). Sirve para "esta sobrecargado el
+ *  inversor", no para "cuanto gasto el ventilador anoche".
+ */
 #define SCT_CD_ESPERADO    511
 #define SCT_CD_TOLERANCIA   80   // ±80 cuentas: ~0.4 V, de sobra para el ruido
 
