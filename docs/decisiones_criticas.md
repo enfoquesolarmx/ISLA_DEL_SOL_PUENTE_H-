@@ -2845,7 +2845,18 @@ El arreglo: **no dithierear el TOP en los dos periodos del cruce**, para que `OC
 1. 📌 **Medir el relé:** retardo de orden a contacto **y su dispersión**, 20–30 cierres, CH1 en `TN_CMD`/D13 y CH2 en un contacto seco. **1 ms de dispersión son 21.6° a 60 Hz**, así que ese número es el que fija el ángulo de adelanto — y decide si una PC sobrevive la transferencia.
 2. ⚠️ **`SOBREPASOS` despertó dos veces**, las dos durante el reenganche, después de semanas en cero. El margen se fue en lo que se agregó: dither permanente 1.95 % (justificado) y el gancho del detector por producto 0.30 % (nunca encendido, candidato a quitarse).
 3. 📌 **Nuestra propia portadora se acopla a la entrada del comparador.** Ya estaba anticipado en [DC-023](#dc-023-comparador-analógico-interno-para-el-cruce-por-cero-y-tn_cmd-se-muda-a-d13): «AC_FB_GRID_A6 corre 44 mm paralelo a TN_CMD, con 0.27 mm de separación». El detector se queda con el primer flanco de cada ráfaga, y el acoplamiento sólo puede **adelantar** el inicio de la ráfaga — por eso los errores de fase salen estrictamente negativos, nunca positivos.
-4. 📌 **Resistencia de 1 MΩ del nodo de D6 a tierra**, pendiente de autorización, para darle al comparador un estado definido sin red (28.2 mV / 1.04° con 820 kΩ; 23.2 mV / 0.86° con 1 MΩ; 10.6 mV / 0.39° con 2.2 MΩ).
+4. ❌ **Resistencia de 1 MΩ del nodo de D6 a tierra: MEDIDA Y DESCARTADA (1-dic-2026).** Se pedía «para darle al comparador un estado definido sin red», y el síntoma que la motivaba —el falso `RED presente` con el interruptor de CA abierto— **no era analógico: era un desbordamiento de 16 bits en `cmp_red_presente()`**. El sello `reloj_4us()` son 16 bits de 4 µs, o sea 262 ms de alcance; sin red se congela, el reloj sigue, y cada 262 ms la resta daba la vuelta y volvía a caer dentro de la ventana de 50 ms. Predicho 50/262.1 = **19.1 %**, medido en banco **18.2 %** (16 falsos en 88 segundos). Corregido llevando la edad en `millis()` de 32 bits, a cero ciclos de ISR.
+
+   Con el defecto muerto se corrieron **dos corridas pareadas el mismo día, catorce minutos aparte**, apagando y encendiendo el interruptor de CA:
+
+   | | reposo | falsos `RED presente` | segundos con cruces espurios | desv. del voltaje | enganches del PLL |
+   | --- | --- | --- | --- | --- | --- |
+   | **con 1 MΩ** | 103 s | **0** | 1 (la maniobra) | 0.0173 V | 1 cada 9 s |
+   | **sin 1 MΩ** | 50 s | **0** | 1 (la maniobra) | **0.0114 V** | 1 cada **39 s** |
+
+   **El comparador no castañetea en reposo con resistencia ni sin ella** (102/103 y 49/50 segundos a `cruces=0`; las dos excepciones son el segundo de la maniobra, con la misma firma `cruces=2 rech≈90` y la batería ya cayendo). La resistencia no compra nada y cuesta **0.48° de error sistemático de fase**, medido: `ΔCD = 2.4 cuentas` sobre un pico de 320. El `CD` sirvió de testigo independiente de que el componente estaba puesto o quitado.
+
+   ⚠️ **Y una lección de método que vale más que el componente.** Una comparación anterior —08:44 sin resistencia contra 09:24 y 10:04 con ella— decía que la resistencia dejaba el voltaje **2.6× más quieto**, y lo decía sobre 125 reportes. Era un control mal pareado: distinta hora, distinta red. El par del mismo día invierte el signo. **125 reportes no arreglan un control mal elegido; sólo hacen más convincente la conclusión equivocada.**
 5. ⚠️ `cmp_red_presente()` tarda hoy **50 ms** y podría bajar a ~8.3 ms. Sumado al relé (5–15 ms) es lo que decide la transferencia contra los 16–20 ms de una ATX. Va con [DC-033](#dc-033-el-contrato-con-la-fuente-de-afuera-ventanas-de-red-y-de-generador-y-cuándo-cortar).
 
 ### Resumen
