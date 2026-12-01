@@ -291,6 +291,23 @@ static void entero(char *d, uint8_t ancho, uint16_t v)
 
 static uint16_t u16de(const uint8_t *p) { return (uint16_t)(p[0] | ((uint16_t)p[1] << 8)); }
 
+/*  LA PANTALLA SE REFRESCA 2.5 VECES POR SEGUNDO, NO EN CADA VUELTA
+ *
+ *  Antes se rearmaba en cada giro del lazo --miles por segundo-- y se
+ *  repintaba en cuanto cualquier digito cambiara. Con una fuente que
+ *  fluctua, el ultimo digito baila sin parar y el renglon es ilegible: la
+ *  pantalla era mas rapida que el ojo.
+ *
+ *  Ahora se promedian TODAS las fotos recibidas en el intervalo y se pinta
+ *  una vez cada 400 ms. El promedio no es maquillaje: es lo que hace un
+ *  multimetro de panel, y la verdad cruda sigue saliendo completa por el
+ *  serial del CRITICO, que es donde se calibra.
+ */
+static uint32_t accRed = 0, accBat = 0, accInv = 0, accCor = 0;
+static uint16_t accN = 0;
+
+#define PANEL_REFRESCO_MS  400
+
 static void armaPantalla(void)
 {
   char l[PANEL_COLS + 1];
@@ -300,16 +317,16 @@ static void armaPantalla(void)
    *  calibrados. Son los que una persona lee de un vistazo.
    */
   memcpy_P(l, PSTR("RED      V BAT     V"), PANEL_COLS);
-  fija1(&l[3], 6, u16de(&f[15]));     // red, decivolts
-  fija1(&l[14], 5, u16de(&f[12]));    // bateria, decivolts
+  fija1(&l[3], 6, (uint16_t)(accRed / accN));     // red, decivolts
+  fija1(&l[14], 5, (uint16_t)(accBat / accN));    // bateria, decivolts
   panel_linea(0, l);
 
   /*  Renglon 1: el inversor va en CUENTAS, con la 'c' a la vista, porque su
    *  canal no esta calibrado. Mentir con una 'V' seria peor.
    */
   memcpy_P(l, PSTR("INV      c  I     A "), PANEL_COLS);
-  entero(&l[3], 6, u16de(&f[17]));                 // inversor, cuentas crudas
-  fija1(&l[13], 5, (uint16_t)(u16de(&f[19]) / 100));  // mA -> A con un decimal
+  entero(&l[3], 6, (uint16_t)(accInv / accN));     // inversor, cuentas crudas
+  fija1(&l[13], 5, (uint16_t)((accCor / accN) / 100));  // mA -> A con un decimal
   if (!(f[3] & 0x08)) { memcpy_P(&l[12], PSTR("sin pinza"), 9); }
   panel_linea(1, l);
 
@@ -358,6 +375,10 @@ void loop()
     } else {
       for (uint8_t i = 0; i < ENLACE_LARGO_ESTADO; i++) f[i] = g[i];
       fotos++;
+      /*  Se acumula para el promedio de la pantalla. Ver `armaPantalla`. */
+      accRed += u16de(&f[15]);  accBat += u16de(&f[12]);
+      accInv += u16de(&f[17]);  accCor += u16de(&f[19]);
+      accN++;
       tFotoBuena = millis();
       if (f[1] != seqAnterior) { seqAnterior = f[1]; tSeqCambio = millis(); }
     }
@@ -368,7 +389,19 @@ void loop()
    *  y se pintan a lo mas 8 caracteres por vuelta. Una actualizacion tipica
    *  son tres o cuatro digitos, asi que cabe en una sola.
    */
-  armaPantalla();
+  {
+    static uint32_t tPanel = 0;
+    /*  Sólo se rearma si hubo al menos una foto: sin fotos no hay promedio
+     *  que sacar, y dividir entre cero en un AVR no avisa, nomás devuelve
+     *  basura creíble.
+     */
+    if (millis() - tPanel >= PANEL_REFRESCO_MS && accN > 0) {
+      tPanel = millis();
+      armaPantalla();
+      accRed = accBat = accInv = accCor = 0;
+      accN = 0;
+    }
+  }
   (void)panel_atender(8);
   panel_vigila(250);
 

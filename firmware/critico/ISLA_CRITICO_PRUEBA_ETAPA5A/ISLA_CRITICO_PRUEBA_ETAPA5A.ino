@@ -328,7 +328,7 @@
  *  bandgap de 1.1 V con AVCC como referencia para que el firmware sepa cuánto
  *  vale AVCC— va como revisión de DC-006 y DC-025, con su propia corrida.
  */
-#define MV_POR_CUENTA_X100_RED  52954
+#define MV_POR_CUENTA_X100_RED  53100   // recalibrado en banco 30-nov-2026 (era 52954)
 
 /*  Lo último que se midió de CA, para la foto del I2C (v3). Viven aquí y no
  *  dentro del lazo porque la foto se arma antes de recogerlos.

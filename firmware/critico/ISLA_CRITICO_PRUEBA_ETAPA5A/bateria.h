@@ -49,7 +49,20 @@
 #include <stdint.h>
 #include "perfiles_bateria.h"
 
-constexpr uint16_t BAT_DV_TOPE          = 730;   // 1023 cuentas = 73.0 V
+constexpr uint16_t BAT_DV_TOPE          = 687;   // 1023 cuentas = 68.7 V
+/*  MEDIDO EN BANCO el 30-nov-2026 contra una fuente variable y un Handtek,
+ *  con los componentes fisicos de esta tarjeta. Era 730 --el valor teorico
+ *  del divisor 68k+68k/10k con AVCC de 5.00 V exactos-- y el banco dijo 687:
+ *  un 5.9 % abajo.
+ *
+ *  ⚠️ ESE 5.9 % NO ES TOLERANCIA DE RESISTENCIAS, es demasiado para el 1 %.
+ *  Dos explicaciones, y se distinguen midiendo AVCC en el pin:
+ *      a) AVCC no son 5.00 V sino ~4.705  -> el divisor esta bien
+ *      b) AVCC si son 5.00                -> el divisor real es 1/13.74
+ *  Importa cual: si es (a), esta constante se mueve con el riel, y hay que
+ *  revisar por que un regulador de 5 V entrega 4.7. Si es (b), es cobre y no
+ *  se mueve. Pendiente de medir.
+ */
 constexpr uint16_t BAT_CUENTAS_R4_ABIERTA = 1000; // ≥ 71.4 V: R4 abierta o batería imposible
 constexpr uint8_t  BAT_LECTURAS         = 8;
 constexpr uint16_t BAT_PERIODO_MS       = 50;
