@@ -522,3 +522,7 @@ Dos canales iguales:
 - [Corte por hardware](../../docs/corte_por_hardware.md).
 - [Sensor DC con comparador V0.2](../sensores/sensor-dc-ina-comparador/README.md).
 - [Tarjeta de transferencia de carga V0.1](../transferencia_reles/README.md).
+
+---
+
+↩ [Volver al índice del proyecto](../../README.md)

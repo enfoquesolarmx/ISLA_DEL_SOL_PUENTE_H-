@@ -161,3 +161,7 @@ El lazo subiría la salida medio punto por encima del RMS verdadero mientras dur
 ---
 
 **Referencias:** el registro de banco de A6 en [`protocolo_banco_control.md`](protocolo_banco_control.md), y las entradas [DC-006](decisiones_criticas.md#dc-006-sensado-ac-con-dos-transformadores-de-12-v-directos-al-adc), [DC-020](decisiones_criticas.md#dc-020-reloj-del-adc-a-128-y-muestreo-amarrado-a-la-portadora-precisión-antes-que-velocidad), [DC-021](decisiones_criticas.md#dc-021-transformador-fuera-de-rango-qué-pasa-qué-se-detecta-solo-y-qué-no), [DC-023](decisiones_criticas.md#dc-023-comparador-analógico-interno-para-el-cruce-por-cero-y-tn_cmd-se-muda-a-d13) y [DC-025](decisiones_criticas.md#dc-025-reparto-del-adc-entre-los-canales-tres-prioridades-y-por-qué-caben).
+
+---
+
+↩ [Volver al índice del proyecto](../README.md)

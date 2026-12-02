@@ -512,3 +512,7 @@ Lo que se sabe que se puede discutir. Se deja escrito a propósito:
 ---
 
 *Documentación bajo licencia CC BY-SA 4.0 (ver `LICENSE.md` en la raíz).*
+
+---
+
+↩ [Volver al índice del proyecto](../README.md)

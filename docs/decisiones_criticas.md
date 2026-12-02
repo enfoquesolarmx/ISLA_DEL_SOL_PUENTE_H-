@@ -2716,3 +2716,7 @@ Quien tenga datos (mediciones, una alternativa probada, una falla documentada) p
 ---
 
 *Documentación bajo licencia CC BY-SA 4.0 (ver `LICENSE.md` en la raíz).*
+
+---
+
+↩ [Volver al índice del proyecto](../README.md)

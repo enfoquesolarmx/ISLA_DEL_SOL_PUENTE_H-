@@ -19,3 +19,7 @@
 - **Pines del AUX:** [mapa de pines](../../hardware/control/README.md#11-mapa-de-pines). El sketch ya deja D7 (AUX_KILL) en alto y D10 como salida.
 
 > ⚠ **Nunca monitorear con dos laptops a la vez** (lazo de tierra). Ver la advertencia en la sección 7.3.
+
+---
+
+↩ [Volver al índice del proyecto](../../README.md)

@@ -1,5 +1,12 @@
 # Firmware del CRÍTICO (A1): SPWM, sensado y protecciones
 
+**Documentos relacionados** · [La base de tiempo del SPWM, línea por línea](../../docs/base_de_tiempo_spwm.md) · [Modulación SPWM](../../docs/modulacion_spwm.md) · [Corte por hardware](../../docs/corte_por_hardware.md) · [Sensado de corriente](../../docs/sensado_corriente.md) · [Identificación por P9](../../docs/identificacion_dt_pin9.md) · [Decisiones críticas](../../docs/decisiones_criticas.md) · [Tarjeta de control](../../hardware/control/README.md)
+
+**Sketches de banco** · [Etapa 2 — el ADC entra](ISLA_CRITICO_PRUEBA_ADC_PORTADORA/LEEME.md)
+
+↩ [Volver al índice del proyecto](../../README.md)
+
+
 **Proyecto:** Isla del Sol: inversor 48 V → 127 V / 60 Hz, 1000 W, con cargador de 1 kVA
 
 **Micro:** CRÍTICO (A1) de la [tarjeta de control](../../hardware/control/README.md). Va en zócalo de Nano: ATmega328P a 16 MHz o Nano Every (ATmega4809) a 20 MHz ([DC-018](../../docs/decisiones_criticas.md)).
@@ -23,11 +30,11 @@
 ### Siguientes etapas
 
 1. **Lectura de P9 (A7):** elegir 500 ns o 1 µs según el módulo. **Paso 3 escrito y verificado en la PC; falta la prueba de banco** (sección 7.2).
-2. **Arranque suave y lazo de voltaje** (`ac_fb_inversor`).
+2. **Arranque suave y lazo de voltaje.**
 3. **Batería (A3) y sus límites de corte:** ✅ escrito, con **3 tecnologías** (plomo-ácido, LiFePO4 15S y 16S) escogidas desde el SETUP del panel; **validado en SimulIDE**, falta el banco (sección 7.4).
 4. **ADC disparado por la portadora:** corriente y temperatura (y mover ahí la batería y P9).
 5. **Protecciones** y secuencia de permiso D12 ([corte por hardware](../../docs/corte_por_hardware.md)).
-6. **PLL con la red** (TOP fraccionario) y transferencia (`ac_fb_grid`).
+6. **PLL con la red** (TOP fraccionario) ✅ **validado en banco el 2026-12-01**, y transferencia (pendiente: falta medir K4).
 7. **Enlace I2C** con el AUX: ✅ **validado en banco** (sección 7.3). **Protocolo v2** (batería y comando de tecnología) escrito; falta revalidarlo en banco. Falta definir los comandos de arranque y paro y quitar el `Serial` del CRÍTICO (DC-017, regla 5).
 8. **ATmega4809** (Nano Every).
 
@@ -55,15 +62,35 @@ Cada archivo hace una sola cosa y empieza con un bloque que dice qué hace, qué
 | `tabla_seno.h` | Dos cuartos de onda Q16 en flash: 100 muestras (60 Hz) y 120 (50 Hz). **Generado** por `herramientas/genera_tabla_seno.py` | ✅ |
 | `spwm.h` + `spwm_328p.cpp` | SPWM híbrida: Timer1, ISR de portadora, pierna B en el cruce por cero, apagado | ✅ 328P |
 | `spwm_4809.cpp` | La misma SPWM con TCA0 | Pendiente: hoy da error al compilar, a propósito |
-| Arranque suave | Rampa de amplitud con el lazo de voltaje | Pendiente (va con `ac_fb_inversor`) |
+| Arranque suave | Rampa de amplitud con el lazo de voltaje | Pendiente |
 | `dt_p9.h/.cpp` | Lectura de P9 en A7 al encender (16 lecturas) y vigilancia cada 50 ms ([identificación por P9](../../docs/identificacion_dt_pin9.md)) | ✅ Paso 3: verificado en la PC; banco pendiente (7.2) |
 | `bateria.h/.cpp` | Voltaje de batería en A3 (divisor 68k + 68k + 10k, DC-007), sin float: décimas de V = cuentas × 730 / 1023. **Límites de corte** con retardos (aviso, corte 10 s, emergencia 0.5 s, reconexión 30 s, corte alto 2 s), falla del divisor que sólo se borra con reinicio. **Tecnología guardada en EEPROM** con CRC | ✅ Prueba en la PC y SimulIDE (7.4); banco pendiente |
 | `perfiles_bateria.h` | **Las 3 tecnologías** y sus límites por celda, con fuentes: plomo-ácido 24 celdas, LiFePO4 15S y 16S. **Idéntico en los dos sketches** | ✅ |
 | `config_bateria.h` | Tecnología de fábrica (EEPROM vacía) y retardos | ✅ |
 | Corriente de batería | Sensor DC (INA240) | Pendiente |
-| `ac_fb_inversor.h/.cpp` | Retroalimentación del voltaje de salida y lazo | Pendiente |
-| `ac_fb_grid.h/.cpp` | Red: presencia, frecuencia, fase y PLL; transferencia | Pendiente |
-| `protecciones.h/.cpp` | Fallas y apagado seguro (junto con el [corte por hardware](../../docs/corte_por_hardware.md)) | Pendiente |
+| Lazo del voltaje de salida | Retroalimentación de la onda del inversor | Pendiente |
+| Fallas y apagado seguro | Junto con el [corte por hardware](../../docs/corte_por_hardware.md) | Pendiente |
+
+> ⚠️ **Corregido el 2-dic-2026.** Esta tabla nombraba tres archivos —`ac_fb_inversor.h/.cpp`, `ac_fb_grid.h/.cpp` y `protecciones.h/.cpp`— **que nunca existieron**: eran nombres de un plan de 2026-11. Lo que sí se construyó está abajo, y `ac_fb_grid` resultó ser **cuatro módulos**, no uno. La tabla documentaba 16 de 32 archivos y daba por «Pendiente» un PLL que lleva días enganchando en banco.
+
+### La red, el PLL y las medidas de CA
+
+| Archivo | Qué hace | Estado |
+| --- | --- | --- |
+| `comparador_red.h/.cpp` | Cruce por cero de la red con el comparador analógico interno, presencia de red y guarda contra el repique del comparador (que **no tiene histéresis**) | ✅ **Validado en banco** (2026-12-01): 113 cruces/s, jitter del cruce **0.46°** contra un criterio de 2.0, `huecos = 0` |
+| `pll_red.h/.cpp` | Enganche de fase del inversor a la red; la perilla es el TOP de la portadora ([DC-035](../../docs/decisiones_criticas.md)) | ✅ **Validado en banco** (2026-12-01): engancha en **1.3 s** y se queda en 0.1–0.9° de error |
+| `rms_ventana.h/.cpp` | RMS de medio ciclo por pares, con las cuentas pesadas fuera de las interrupciones | ✅ **Validado en banco** (2026-12-01): red 226.2 cuentas = 120.1 V con σ = 0.0 |
+| `fase_producto.h/.cpp` | Detector de fase por **correlación** contra nuestro propio seno y coseno: la fase sale de la onda completa, no de un instante | **Escrito y compilando, sin encender.** Cuesta ~150 ciclos por muestra y el margen del periodo medido el 1-dic son **8 ciclos**. Candidato para la etapa del ESP32 |
+| `sensor_corriente.h/.cpp` | Corriente de CA con pinza SCT-013 en A2 ([DC-013](../../docs/decisiones_criticas.md)) | ✅ **Circuito de bias validado en sitio** (2026-12-01) contra un Fluke 324 y el vatímetro del inversor, dentro del 1 %. ⏳ Calibración final pospuesta al regulador lineal de 5 V |
+| `adc_portadora.h/.cpp` | El ADC amarrado a la portadora del SPWM: rotación de canales disparada por el timer ([DC-020](../../docs/decisiones_criticas.md)) | ✅ **Validado en banco**: `PERDIDAS = 0` en corridas de 228 s, aun con ventanas ciegas de I2C de 4.5 ms |
+
+### Infraestructura compartida
+
+| Archivo | Qué hace | Estado |
+| --- | --- | --- |
+| `reloj_4us.h` | Sello de tiempo de 4 µs armado desde Timer0, para medir fase sin pagar la división de `micros()` | ✅ **Con una advertencia que costó cinco días:** son **16 bits = 262 ms de alcance**. Sirve para una fase (nunca pasa de un ciclo) y **no** para preguntar «¿hace cuánto?» sin red — ver la corrección de DC-036 |
+| `gancho_adc.h` | Qué hacer con cada muestra, dentro de la ISR del ADC. `adc_portadora.cpp` lo busca con `__has_include` | ✅ |
+| `gancho_spwm.h` | Qué hacer en cada desborde de la portadora. `spwm_328p.cpp` lo busca igual | ✅ |
 | `enlace_protocolo.h` + `enlace_i2c.h/.cpp` | Enlace con el AUX: el CRÍTICO es **esclavo 0x20** (DC-017). PING del AUX y foto de estado de 16 bytes con CRC-8, avisos de AUX conectado/perdido, reinicio del TWI si se traba. **v2:** batería, su estado y la tecnología en la foto; comando `0x02` para cambiar la tecnología | ✅ v1 validada en banco (7.3); v2 por revalidar |
 
 **Pines:** la asignación de cada pin del CRÍTICO y del AUX (función, entrada/salida, estado al encender y timer dueño) está en el [mapa de pines de la tarjeta de control](../../hardware/control/README.md#11-mapa-de-pines), verificado contra el esquemático. **El firmware no usa ningún pin que no esté en esa tabla.**
@@ -114,7 +141,7 @@ Las constantes se calculan al compilar a partir de `F_CPU`. El reporte de arranq
 - **Doble pendiente** (*phase-correct* / *dual-slope*). Los pulsos quedan centrados en el periodo. Con el lado bajo invertido y su comparador DT cuentas más arriba (`OCR1B = OCR1A + DT`), se abre el tiempo muerto **en cada flanco** con el mismo timer.
 - **Redondeo hacia arriba en el tiempo muerto.** Nunca queda menos del pedido.
 - **Comparador alto limitado a TOP − DT legacy.** El comparador del lado bajo nunca pasa del TOP, con cualquier módulo que se conecte.
-- **Salida a 60.06 Hz en modo isla** (0.1 % arriba de 60 Hz). Es el precio de un TOP entero con este reloj. Las cargas no lo notan. En modo red, el PLL de `ac_fb_grid` ajustará el TOP para seguir la frecuencia de la red.
+- **Salida a 60.06 Hz en modo isla** (0.1 % arriba de 60 Hz). Es el precio de un TOP entero con este reloj. Las cargas no lo notan. En modo red, el PLL de `pll_red` **ajusta** el TOP para seguir la frecuencia de la red: medido el 2026-12-01, engancha en 1.3 s y se queda dentro de un grado.
 
 ### 3.2 Protecciones al compilar
 
@@ -221,7 +248,7 @@ constexpr uint8_t FRECUENCIA_LINEA_HZ = LINEA_60_HZ;   // <-- 60 o 50
 
 ### 5.3 Pendiente
 
-- **Con red presente:** medir la frecuencia de la red (`ac_fb_grid`) y **no sincronizar** si no coincide con la elegida, con aviso en el LCD.
+- **Con red presente:** medir la frecuencia de la red (`comparador_red` + `pll_red`) y **no sincronizar** si no coincide con la elegida, con aviso en el LCD.
 - **Reporte:** el AUX mostrará en el LCD la frecuencia con la que se compiló el firmware (solo lectura).
 
 ## 6. Prueba en la PC (`pruebas/`)

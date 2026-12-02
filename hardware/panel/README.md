@@ -252,3 +252,7 @@ Todos los mide la tarjeta de control (el CRÍTICO por sus pines, el AUX por CAN 
 - [Tarjeta de control V0.1](../control/README.md), módulo 18 (J7, R42 y la botonera).
 - [Tarjeta de transferencia de carga V0.1](../transferencia_reles/README.md) (modos CASA / UPS y unión N–PE).
 - [Decisiones críticas](../../docs/decisiones_criticas.md), DC-019.
+
+---
+
+↩ [Volver al índice del proyecto](../../README.md)

@@ -1125,3 +1125,7 @@ Las matemáticas de bachillerato —la simetría del seno, una multiplicación e
 - Hoja de datos del **ATmega328P** (Microchip): modos del Timer1, doble búfer de los comparadores y nivel de la salida en BOTTOM.
 - D. G. Holmes y T. A. Lipo, *Pulse Width Modulation for Power Converters: Principles and Practice* (Wiley–IEEE Press, 2003): muestreo regular contra natural, simetría de cuarto de onda y efecto del tiempo muerto.
 - Infineon/International Rectifier, nota **AN-978**, *HV Floating MOS-Gate Driver ICs*: recarga del bootstrap y por qué hace falta un pulso mínimo del lado bajo.
+
+---
+
+↩ [Volver al índice del proyecto](../README.md)

@@ -366,3 +366,7 @@ El DRC da **0 errores y 0 elementos sin conectar**, con 3 avisos de "huella no c
 - International Rectifier, Design Tip DT98-2, "Bootstrap component selection for control ICs".
 - Infineon, IRF100P219 datasheet; International Rectifier, IRF540N datasheet.
 - IPC-2221 (separaciones eléctricas).
+
+---
+
+↩ [Volver al índice del proyecto](../../../README.md)

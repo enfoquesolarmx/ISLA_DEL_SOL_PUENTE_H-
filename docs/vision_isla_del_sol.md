@@ -263,3 +263,7 @@ El NREL lo plantea en su hoja de ruta sobre inversores *grid-forming* (2020): la
 ---
 
 *Documentación bajo licencia CC BY-SA 4.0 (ver `LICENSE.md` en la raíz del repositorio).*
+
+---
+
+↩ [Volver al índice del proyecto](../README.md)

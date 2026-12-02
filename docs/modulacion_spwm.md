@@ -229,3 +229,7 @@ En los dos casos, QAL y QBL son el complemento de su MOSFET alto, con el tiempo 
 ---
 
 *Documentación bajo licencia CC BY-SA 4.0 (ver `LICENSE.md` en la raíz del repositorio).*
+
+---
+
+↩ [Volver al índice del proyecto](../README.md)

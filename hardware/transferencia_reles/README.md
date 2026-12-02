@@ -449,3 +449,7 @@ La tarjeta construida **no coincide** en estos puntos con lo escrito en [DC-019]
 5. NOM-001-SEDE-2012, artículos 250-24 y 250-30 (unión N–PE, sistemas derivados separadamente).
 6. IEC 60384-14 (capacitores clase X e Y).
 7. IPC-2221 (corriente y calentamiento de pistas).
+
+---
+
+↩ [Volver al índice del proyecto](../../README.md)

@@ -191,3 +191,7 @@ Precauciones:
 | --- | --- | --- | --- | --- |
 | 2026-11-02 | 1 | Definición de la ruta de compensación | Documento creado | Validar prototipo en banco |
 | | | | | |
+
+---
+
+↩ [Volver al índice del proyecto](../README.md)

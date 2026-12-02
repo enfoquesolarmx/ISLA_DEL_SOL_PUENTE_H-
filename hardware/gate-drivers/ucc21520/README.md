@@ -164,3 +164,7 @@ Con la versión A, si el bootstrap se cae, el MOSFET alto seguiría encendido co
 ---
 
 *Hardware bajo licencia CERN-OHL-S v2; documentación CC BY-SA 4.0 (ver `LICENSE.md` en la raíz).*
+
+---
+
+↩ [Volver al índice del proyecto](../../../README.md)

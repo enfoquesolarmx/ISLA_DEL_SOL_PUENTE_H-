@@ -252,3 +252,7 @@ Los MOSFET en paralelo deben ser **del mismo número de parte** (idealmente del 
 - Texas Instruments, SLUA887A, "Bootstrap circuitry selection for half-bridge configurations".
 - Infineon, IRF100P219 datasheet.
 - IPC-2221 (separaciones eléctricas).
+
+---
+
+↩ [Volver al índice del proyecto](../../../README.md)
