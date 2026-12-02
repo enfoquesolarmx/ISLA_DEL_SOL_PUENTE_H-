@@ -2879,6 +2879,8 @@ El arreglo: **no dithierear el TOP en los dos periodos del cruce**, para que `OC
 
 **Estado: vigente (V1), validado en banco** el 27 de noviembre de 2026.
 
+> ⚠️ **Corregida el 2 de diciembre de 2026.** El Hallazgo 1 daba por implementado un arreglo (`reloj_4us_32()`) que **nunca se escribió**. Ver la corrección dentro de ese hallazgo. El resto de la entrada no cambia.
+
 ### El problema, con número
 
 [DC-035](#dc-035-el-enganche-de-fase-con-la-red-la-perilla-es-el-top-de-la-portadora-y-la-fase-se-mide-contra-nuestro-propio-ciclo) dejó el enganche funcionando y una cuenta pendiente: cuánto tardamos en darnos cuenta de que la red se fue. El criterio era un puro vencimiento de cruces, `CMP_SIN_RED_MS = 50 ms`.
@@ -2909,7 +2911,17 @@ El veredicto estaba equivocado el **19 % del tiempo** con la red caída, y de é
 
 > 📌 **El serial nunca lo mostró.** El reporte sale una vez por segundo y rara vez caía dentro de la ventana de 50 ms. Hizo falta un instrumento que no le preguntara al firmware.
 
-**Arreglo:** `reloj_4us_32()`, el mismo reloj en 32 bits, que envuelve en 4.77 horas. El sello de 16 bits de la ISR se ancla al reloj largo en el lazo: `cruces` dice *si* hubo cruce (es monótono, sin aliasing) y `tUltimo` dice *cuándo*. Si el lazo se atora, el sello se queda viejo y el veredicto dice «no hay red» — **falla hacia el lado seguro.** La ISR no se tocó.
+**Arreglo diseñado el 27-nov:** `reloj_4us_32()`, el mismo reloj en 32 bits, que envuelve en 4.77 horas. El sello de 16 bits de la ISR se ancla al reloj largo en el lazo: `cruces` dice *si* hubo cruce (es monótono, sin aliasing) y `tUltimo` dice *cuándo*. Si el lazo se atora, el sello se queda viejo y el veredicto dice «no hay red» — **falla hacia el lado seguro.** La ISR no se tocó.
+
+> ### ⚠️ CORRECCIÓN DEL 2-dic-2026: ESE ARREGLO NUNCA SE ESCRIBIÓ
+>
+> **`reloj_4us_32()` no existe.** Ni en producción ni en ninguna rama; se buscó con variantes de nombre. `reloj_4us.h` tiene un solo reloj, de `uint16_t`. **Esta entrada describía un diseño y lo dio por hecho**, y el renglón del resumen lo marcaba con ✅.
+>
+> El defecto siguió vivo en producción **cinco días más**, hasta que volvió a aparecer de cero el 1-dic en el banco —midiendo 18.2 % contra el 19.1 % que predice la aritmética, el mismo número de aquí— y se corrigió el 2-dic en el **PR #88**.
+>
+> **Lo que de verdad se implementó** no es el reloj de 32 bits: al sello fino no se le resta, se vigila si **cambió** y la edad se lleva en `millis()` de 32 bits. Cuesta **cero ciclos de ISR**, que importa porque el margen del periodo medido el 1-dic son **8 ciclos** y sellar con `millis()` dentro de la ISR del comparador habría costado ~40. La idea de vigilar `cruces` en vez de `tUltimo` **sí salió de aquí**, y es mejor que vigilar el sello: un contador monótono no tiene el caso de 1 entre 65 536 en que dos cruces caen con el mismo valor.
+>
+> **Y la lección vale más que el defecto.** Una palomita que no corresponde a código es peor que no tener la entrada: el 1-dic, autor y revisor trataron esto como un hallazgo nuevo porque la bitácora decía que estaba cerrado. **Un renglón sin palomita habría funcionado mejor que uno con palomita falsa.** De aquí sale una regla: **si una entrada dice «arreglado con `X()`», `X()` tiene que existir en el árbol** — eso es un `grep` y se puede automatizar, igual que una compilación de `main`, que el mismo 2-dic destapó que el sketch de producción **no enlazaba** desde el commit `18866af`.
 
 ### Hallazgo 2: la amplitud, y de dónde se toma
 
@@ -3023,7 +3035,7 @@ Se consideró y se descartó mover **nuestra propia fase** para que el cruce sal
 
 ### Resumen
 
-- ✅ **El vencimiento de la red revivía cada 262 ms** por el vuelco de un contador de 16 bits. Arreglado con un reloj de 32 bits; estaba también en producción.
+- ⚠️ **El vencimiento de la red revivía cada 262 ms** por el vuelco de un contador de 16 bits. **Medido y diagnosticado aquí el 27-nov, pero el arreglo no se escribió** (ver la corrección en el Hallazgo 1). Siguió vivo en producción hasta el **2-dic**, corregido en el **PR #88** por otro método.
 - ✅ **La red caída se detecta por amplitud en 7.53 ms** en vez de 50, con 4× de margen contra falsos cortes y cero coste en las ISR.
 - ✅ **El cruce de la red sale a un pin** (D4) en vez de deducirse de la pierna B.
 - ✅ Tres criterios independientes: hundimiento lento, colapso rápido, cruces de respaldo.
