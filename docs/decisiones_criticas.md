@@ -65,6 +65,7 @@ Las decisiones de este documento **pueden criticarse**, y deben hacerlo: si algu
 | [DC-036](#dc-036-la-red-caída-se-detecta-por-amplitud-en-75-ms-y-la-lección-del-instrumento) | La red caída se detecta por amplitud en 7.5 ms, y la lección del instrumento | Control | 2026-11-29 | Vigente (medido en banco) |
 | [DC-037](#dc-037-lo-que-el-bms-manda-por-can-y-lo-que-no-el-censo-completo-y-dos-correcciones-a-dc-030) | Lo que el BMS manda por CAN y lo que no: el censo completo, y dos correcciones a DC-030 | Control | 2026-11-30 | Vigente (medido en una batería real) |
 | [DC-038](#dc-038-la-resistencia-del-cable-de-batería-sale-gratis-de-dos-voltímetros-y-es-una-advertencia-de-mantenimiento--no-una-protección) | La resistencia del cable de batería sale gratis de dos voltímetros: advertencia de mantenimiento | Control | 2026-11-30 | Vigente (por implementar; **sólo con BMS por CAN**) |
+| [DC-039](#dc-039-la-política-de-transferencia-salir-rápido-regresar-despacio-y-una-sola-regla-que-mata-el-ciclado) | La política de transferencia: salir rápido, regresar despacio, y una sola regla que mata el ciclado | Control | 2026-12-02 | **Propuesta** (parámetros pendientes de autorizar) |
 | [Críticas esperadas](#críticas-esperadas-y-preguntas-abiertas) | Lo que sabemos que se puede discutir | — | 2026-11-06 | Abierto |
 
 ---
@@ -3406,3 +3407,123 @@ Quien tenga datos (mediciones, una alternativa probada, una falla documentada) p
 ---
 
 *Documentación bajo licencia CC BY-SA 4.0 (ver `LICENSE.md` en la raíz).*
+
+## DC-039. La política de transferencia: salir rápido, regresar despacio, y una sola regla que mata el ciclado
+
+> **Esperar para salir le cuesta la carga al usuario. Esperar para regresar no le cuesta nada — y regresar antes de tiempo lo cuesta todo.** Y la regla de reiniciar el contador en cada excursión **no necesita un anticiclado aparte: ya lo es.** Una red que entra y sale cada pocos segundos nunca acumula treinta segundos seguidos, así que el sistema sencillamente no regresa.
+
+**Estado: propuesta (V1), parámetros pendientes de autorizar.** Escrita el 2 de diciembre de 2026, a petición del usuario, después de ver qué le habría hecho a un relé de transferencia el defecto que [DC-036](#dc-036-la-red-caída-se-detecta-por-amplitud-en-75-ms-y-la-lección-del-instrumento) dejó vivo: **«si se desconecta y conecta cuando entra y sale la red durante lapsos de segundos, sería un desastre»**. La observación y los treinta segundos son del usuario.
+
+### Qué decide esta entrada, y qué no
+
+Esto es sólo **el reloj**. Todo lo demás ya tiene dueño, y meterse sería duplicar o contradecir:
+
+| pregunta | quién la contesta |
+| --- | --- |
+| ¿Qué topología, y cómo se impide que la casa tenga dos fuentes? | [DC-019](#dc-019-transferencia-red--inversor--cargador-tres-estados-y-ninguna-falla-de-un-relé-forma-paralelo) |
+| ¿Qué voltaje y qué frecuencia cuentan como red aceptable? | [DC-033](#dc-033-el-contrato-con-la-fuente-de-afuera-ventanas-de-red-y-de-generador-y-cuándo-cortar) |
+| ¿Cómo se detecta que la red se cayó, y en cuánto tiempo? | [DC-036](#dc-036-la-red-caída-se-detecta-por-amplitud-en-75-ms-y-la-lección-del-instrumento) |
+| **¿Cuánto tiene que durar la red buena antes de regresar a ella?** | **esta entrada** |
+
+### La asimetría, que es todo el contenido
+
+[DC-033](#dc-033-el-contrato-con-la-fuente-de-afuera-ventanas-de-red-y-de-generador-y-cuándo-cortar) ya dijo la mitad: *«cortar es barato»*. Esta entrada dice la otra mitad, que no es simétrica:
+
+```
+SALIR   (cae la red → inversor)     rápido.  7.53 ms de detección (DC-036)
+                                    + el tiempo del relé, sin retardo añadido.
+                                    La batería ya está arriba: es un UPS.
+
+REGRESAR (vuelve la red → inversor suelta)   despacio.
+                                    la red debe estar dentro de la ventana de
+                                    DC-033 CONTINUAMENTE durante TRF_ESTABLE_MS.
+```
+
+**Las dos direcciones no son el mismo problema y no merecen el mismo reloj.** Tardar en salir se lo cobra el usuario con un apagón; tardar en regresar no se lo cobra nadie, porque el inversor ya está sosteniendo la casa.
+
+### La regla única
+
+> **Cualquier excursión fuera de la ventana reinicia el contador a cero.**
+
+De ahí sale el anticiclado sin pedirlo. No hace falta un contador de transferencias por minuto ni un castigo progresivo: una red que parpadea **nunca acumula** el tiempo, así que el sistema se queda en el inversor hasta que la red se porte bien de verdad.
+
+Un mecanismo en lugar de dos. Y el que sobra es el que habría que sintonizar.
+
+### Los parámetros
+
+| parámetro | propuesto | de quién |
+| --- | --- | --- |
+| **`TRF_ESTABLE_MS`** — red dentro de ventana, continua, para regresar | **30 000 ms** | del usuario |
+| `TRF_MIN_INVERSOR_MS` — permanencia mínima en el inversor | 📌 **pendiente de autorizar** | |
+| ventana de voltaje y de frecuencia | las de [DC-033](#dc-033-el-contrato-con-la-fuente-de-afuera-ventanas-de-red-y-de-generador-y-cuándo-cortar) | ya decididas |
+
+> 📌 **Van marcados como propuestos porque son parámetros de protección**, y ésos no se fijan sin autorización. El 30 000 es del usuario; la permanencia mínima queda abierta — con la regla de reinicio ya hay un piso efectivo de 30 s, así que puede incluso no hacer falta.
+
+### El ajuste va en el script, no en el menú
+
+Consistente con la regla que el proyecto ya tiene para los 50/60 Hz: **se escoge sólo en un encabezado de configuración, nunca desde el SETUP.** `TRF_ESTABLE_MS` vive en `config_transferencia.h` junto a las demás constantes, no en la pantalla.
+
+La razón no es desconfianza del usuario: es que **un parámetro de protección que se puede cambiar sin recompilar es un parámetro que nadie puede auditar.** Un trinchero que quiera subirlo o bajarlo edita una línea, recompila, y la decisión queda en su copia del firmware, visible.
+
+### Y el compilador tiene que defender un piso
+
+Mismo patrón que `config_portadora.h`, donde un reloj equivocado **no compila y el mensaje dice por qué**:
+
+```c
+#define TRF_ESTABLE_MS   30000UL
+
+#if TRF_ESTABLE_MS < 5000UL
+#  error "TRF_ESTABLE_MS por debajo de 5 s deja de proteger contra el ciclado."
+#endif
+```
+
+**De dónde sale el piso de 5 s**, con la aritmética a la vista: un relé de 100 000 operaciones mecánicas, en el peor caso de una red que conmute justo para derrotar la regla, da
+
+```
+ 30 s →  2 transferencias/min →  35 días de abuso continuo
+  5 s → 12 transferencias/min →  5.8 días
+  1 s → 60 transferencias/min →  28 horas
+```
+
+Es un **piso, no una recomendación.** Y no se pone techo: quedarse de más en el inversor no es inseguro, nada más gasta batería — y de eso se encarga la puerta de escape.
+
+### La puerta de escape, que no es opcional
+
+> **Si el inversor no puede sostener la carga y la red está dentro de ventana, se regresa sin esperar.**
+
+Batería baja, sobrecarga, falla del puente. Sin este renglón la regla de los 30 s se vuelve peligrosa: con la batería agotándose no se puede esperar medio minuto por principio.
+
+Está tomada de la práctica de los interruptores de transferencia automáticos, donde el retardo de regreso se omite si la fuente de emergencia falla y la normal está disponible.
+
+### Dónde se mide decide si se mide la red o el cableado de uno
+
+Medido en banco el 1 de diciembre de 2026, con la misma casa y sin que la red cambiara:
+
+```
+sin carga ......... 120.1 V
+con una tetera .... 115.8 V      4.3 V abajo
+```
+
+Esos 4.3 V son **0.361 Ω de cableado propio**, obtenidos con tres puntos —sin carga, 5.8 A y 11.9 A— y residuos de ±51 mV.
+
+**Un umbral de regreso puesto sin pensar en eso haría que el sistema se negara a volver cada vez que alguien calienta agua**, y no por culpa de la red.
+
+> ✅ **La ventana de [DC-033](#dc-033-el-contrato-con-la-fuente-de-afuera-ventanas-de-red-y-de-generador-y-cuándo-cortar) ya lo resuelve:** su rango normal es **110 a 127 V**, y los 115.8 V caen cómodamente adentro. Esa ventana se diseñó para una casa real con un generador posible, no para un inversor de interconexión — y por eso aguanta lo que una ventana de interconexión habría roto.
+
+Queda como regla de instalación: **el sensado para la decisión de transferencia va lo más cerca posible de la acometida.** Si no se puede, la ventana debe tragarse la caída propia conocida, con el costo aceptado de que una red genuinamente baja se vea sana.
+
+### Lo que NO aplica, y por qué se dice
+
+**IEEE 1547 no gobierna esto.** Sus 300 s de *enter service* y sus ventanas de 0.917–1.05 pu son para recursos que **inyectan** a la red. La Isla del Sol no inyecta ([DC-019](#dc-019-transferencia-red--inversor--cargador-tres-estados-y-ninguna-falla-de-un-relé-forma-paralelo)): transfiere la carga con relés.
+
+Queda escrito porque la confusión es fácil y cara: aplicar la ventana de 0.917 pu —**116.5 V** a 127 nominales— habría dejado fuera los 115.8 V que esta misma casa produce con una tetera encendida.
+
+Y la [NOM-001-SEDE-2012](https://www.dof.gob.mx/nota_detalle.php?codigo=5280619&fecha=29/11/2012), artículos 700 y 702, **no fija tiempos**: fija que el equipo de transferencia impida la interconexión inadvertida de las dos fuentes. Eso es el enclavamiento, y ya es de [DC-019](#dc-019-transferencia-red--inversor--cargador-tres-estados-y-ninguna-falla-de-un-relé-forma-paralelo).
+
+### Qué falta
+
+1. 📌 **Autorizar `TRF_MIN_INVERSOR_MS`**, o decidir que la regla de reinicio ya basta.
+2. 📌 **Implementar.** No existe `config_transferencia.h` ni la máquina de estados; hoy esto es papel. **Y esta entrada no lleva palomita hasta que el código exista** — la lección de [DC-036](#dc-036-la-red-caída-se-detecta-por-amplitud-en-75-ms-y-la-lección-del-instrumento).
+3. 📌 **Medir K4** antes de poder prometer el tiempo total de salida: la detección son 7.53 ms y el relé es lo que falta.
+
+**Referencias:** [DC-019](#dc-019-transferencia-red--inversor--cargador-tres-estados-y-ninguna-falla-de-un-relé-forma-paralelo), [DC-033](#dc-033-el-contrato-con-la-fuente-de-afuera-ventanas-de-red-y-de-generador-y-cuándo-cortar), [DC-036](#dc-036-la-red-caída-se-detecta-por-amplitud-en-75-ms-y-la-lección-del-instrumento), [DC-038](#dc-038-la-resistencia-del-cable-de-batería-sale-gratis-de-dos-voltímetros-y-es-una-advertencia-de-mantenimiento--no-una-protección).
