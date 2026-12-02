@@ -441,8 +441,21 @@ bool cmp_red_presente(void)
    *  `cmp_atender()` explícito, como ya lo tienen `sct_atender()` y
    *  `rms_atender()`: el estado no debería vivir dentro de un lector.
    */
-  uint16_t t;
-  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) { t = tUltimo; }
+  /*  SE VIGILA `cruces`, EL CONTADOR, NO `tUltimo`, EL SELLO.
+   *
+   *  Es la forma que DC-036 propuso el 27-nov y es estrictamente mejor:
+   *  `cruces` sólo sube, así que «cambió» significa «hubo un cruce», sin
+   *  ambigüedad. Con el sello quedaba un caso --1 entre 65 536-- en que dos
+   *  cruces distintos caen con el mismo valor y la vuelta se pierde. Con un
+   *  contador ese caso no existe: para repetirse necesitaría 65 536 cruces,
+   *  o sea 546 segundos de red continua, y en ese tiempo `msVisto` se
+   *  refrescó miles de veces.
+   *
+   *  Que `cruces` sea de 16 bits y envuelva da igual: aquí se COMPARA, no se
+   *  RESTA. Restarlo sería repetir justo el error que esto corrige.
+   */
+  uint16_t c;
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) { c = cruces; }
 
   /*  `msVisto` ARRANCA EN EL PASADO, Y NO ES UN TRUCO GRATUITO.
    *
@@ -454,13 +467,10 @@ bool cmp_red_presente(void)
    *  Sembrarlo un segundo «antes» del encendido hace que la primera respuesta
    *  sea AUSENTE, que es la correcta y además el lado seguro.
    */
-  static uint16_t tVisto  = 0;
-  static uint32_t msVisto = (uint32_t)0 - 1000UL;
+  static uint16_t crucesVistos = 0;
+  static uint32_t msVisto      = (uint32_t)0 - 1000UL;
 
-  /*  Si el primer cruce cayera con sello exactamente 0 se perdería esta
-   *  vuelta; el siguiente, 8.3 ms después, lo corrige. Es 1 entre 65 536.
-   */
-  if (t != tVisto) { tVisto = t; msVisto = millis(); }
+  if (c != crucesVistos) { crucesVistos = c; msVisto = millis(); }
 
   return (millis() - msVisto) < CMP_SIN_RED_MS;
 }
