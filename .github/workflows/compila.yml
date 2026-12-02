@@ -1,0 +1,78 @@
+# =============================================================================
+#  Isla del Sol — ¿compila el firmware?
+#
+#  POR QUÉ EXISTE, con fecha y costo
+#  ---------------------------------
+#  El 2-dic-2026 se descubrió que el sketch de PRODUCCIÓN no enlazaba, y que
+#  llevaba así desde el commit 18866af: ese commit agregó `enlace_maestro.cpp`
+#  a la carpeta y nunca se quitó `enlace_i2c.cpp`. El IDE de Arduino compila
+#  TODOS los .cpp de la carpeta del sketch --incluidos los que nadie incluye--
+#  así que seis funciones quedaban definidas dos veces.
+#
+#  Nadie se dio cuenta en días. Mientras tanto se midió el banco con analizador
+#  lógico y patrones calibrados, sobre un firmware de producción que no armaba.
+#
+#     Una compilación automática habría gritado en el primer empujón.
+#
+#  QUÉ COMPILA, Y POR QUÉ EN DOS TRABAJOS
+#  --------------------------------------
+#  `produccion` son los dos sketches que van a la tarjeta. Ésos SÍ bloquean.
+#
+#  `banco` son los 13 sketches de prueba. Nacieron con `continue-on-error`
+#  porque nadie los había compilado todos y no se sabía cuáles seguían vivos
+#  --un semáforo que nace en rojo se ignora a la semana--. **La primera
+#  corrida, el 2-dic-2026, los pasó todos**, así que bloquean igual que
+#  producción. El andamio se quitó el mismo día que dejó de hacer falta.
+# =============================================================================
+name: compila
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  produccion:
+    name: producción (bloquea)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      #  Nano con ATmega328P. El bootloader da igual para compilar; lo que
+      #  importa es el micro y los 16 MHz que `config_portadora.h` exige
+      #  --si no coinciden, ese archivo detiene la compilación a propósito.
+      - name: CRÍTICO y AUX de producción
+        uses: arduino/compile-sketches@v1
+        with:
+          fqbn: arduino:avr:nano
+          sketch-paths: |
+            - firmware/critico/ISLA_CRITICO
+            - firmware/auxiliar/ISLA_AUX_PANEL
+          verbose: true
+
+  banco:
+    name: sketches de banco (bloquea desde el 2-dic-2026)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: los 13 sketches de prueba
+        uses: arduino/compile-sketches@v1
+        with:
+          fqbn: arduino:avr:nano
+          sketch-paths: |
+            - firmware/critico/ISLA_CRITICO_PRUEBA_ETAPA5A
+            - firmware/critico/ISLA_CRITICO_PRUEBA_ETAPA4
+            - firmware/critico/ISLA_CRITICO_PRUEBA_ADC_PORTADORA
+            - firmware/critico/ISLA_CRITICO_PRUEBA_ADC_AC
+            - firmware/critico/ISLA_CRITICO_PRUEBA_AC_1CANAL
+            - firmware/critico/ISLA_CRITICO_PRUEBA_AC_COMPARADOR
+            - firmware/critico/ISLA_CRITICO_PRUEBA_I2C_ETAPA3
+            - firmware/critico/ISLA_CRITICO_PRUEBA_I2C_MAESTRO
+            - firmware/critico/ISLA_CRITICO_PRUEBA_ISR_SPWM
+            - firmware/critico/ISLA_CRITICO_PRUEBA_P9
+            - firmware/auxiliar/ISLA_AUX_PRUEBA_I2C
+            - firmware/auxiliar/ISLA_AUX_PRUEBA_I2C_ESCLAVO
+            - firmware/auxiliar/ISLA_AUX_PRUEBA_I2C_ETAPA3
+          verbose: true
