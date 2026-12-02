@@ -3455,6 +3455,7 @@ Un mecanismo en lugar de dos. Y el que sobra es el que habría que sintonizar.
 | --- | --- | --- |
 | **`TRF_ESTABLE_MS`** — red dentro de ventana, continua, para regresar | **30 000 ms** | del usuario |
 | `TRF_MIN_INVERSOR_MS` — permanencia mínima en el inversor | 📌 **pendiente de autorizar** | |
+| **`TRF_SOC_CRITICO_PCT`** — SOC que abre la puerta de escape | **10 %** | del usuario, y de la química del LFP |
 | ventana de voltaje y de frecuencia | las de [DC-033](#dc-033-el-contrato-con-la-fuente-de-afuera-ventanas-de-red-y-de-generador-y-cuándo-cortar) | ya decididas |
 
 > 📌 **Van marcados como propuestos porque son parámetros de protección**, y ésos no se fijan sin autorización. El 30 000 es del usuario; la permanencia mínima queda abierta — con la regla de reinicio ya hay un piso efectivo de 30 s, así que puede incluso no hacer falta.
@@ -3489,11 +3490,44 @@ Es un **piso, no una recomendación.** Y no se pone techo: quedarse de más en e
 
 ### La puerta de escape, que no es opcional
 
-> **Si el inversor no puede sostener la carga y la red está dentro de ventana, se regresa sin esperar.**
+Sin este renglón la regla de los 30 s se vuelve peligrosa: con la batería agotándose no se puede esperar medio minuto por principio. La idea está tomada de la práctica de los interruptores de transferencia automáticos, donde el retardo de regreso se omite si la fuente de emergencia falla y la normal está disponible.
 
-Batería baja, sobrecarga, falla del puente. Sin este renglón la regla de los 30 s se vuelve peligrosa: con la batería agotándose no se puede esperar medio minuto por principio.
+**Los dos casos, con el número que los separa** (observación del usuario):
 
-Está tomada de la práctica de los interruptores de transferencia automáticos, donde el retardo de regreso se omite si la fuente de emergencia falla y la normal está disponible.
+```
+if  SOC y voltaje normales
+        →  se toman los 30 s completos. No hay prisa: la batería aguanta.
+
+if  batería en el límite
+        →  engancha el PLL y transfiere EN CUANTO la red esté en ventana,
+           sin esperar los 30 s.
+```
+
+**El criterio del límite, con dos caminos según lo que la batería sepa decir:**
+
+| | criterio | de dónde |
+| --- | --- | --- |
+| **con BMS por CAN validado** | **SOC ≤ 10 %** | `0x355`, censado en [DC-037](#dc-037-lo-que-el-bms-manda-por-can-y-lo-que-no-el-censo-completo-y-dos-correcciones-a-dc-030) |
+| **sin BMS** (plomo, AGM, litio sin censar) | voltaje ≤ `aviso` de `perfiles_bateria.h` | LFP16: **49.6 V** · LFP15: 46.5 V · plomo: 44.4 V |
+
+**El 10 % sale de la batería, no de nosotros:** un banco LiFePO4 no se descarga más allá del 90 % de profundidad. Ese número es del fabricante del banco y de la química, y la transferencia no tiene autoridad para gastárselo.
+
+> ✅ **Los dos criterios coinciden, y eso da confianza.** El `aviso` de LFP16 son 49.6 V, o sea **3.10 V por celda** — justo donde la curva de descarga del LiFePO4 deja de ser plana y empieza a caer. Ahí anda el 10 % de SOC. Dos caminos independientes apuntando al mismo punto.
+
+> ⚠️ **Pero no son equivalentes, y el orden importa.** En LiFePO4 la curva es **plana** entre el 20 % y el 90 %: el voltaje es un mal estimador de carga restante, y bajo corriente además se hunde por la resistencia interna. El conteo de coulombs del BMS es mucho mejor. **Donde haya CAN validado, manda el SOC**; el voltaje es respaldo y se asume grueso.
+
+### ⚠️ La puerta de escape salta la ESPERA, no la ALINEACIÓN
+
+Hay una tentación peligrosa en «transferir ya»: soltar también el enganche.
+
+**No.** Lo que se omite son los 30 s de vigilancia de estabilidad. El PLL sigue enganchando y la transferencia sigue cayendo donde debe caer — que es para lo que existe todo el trabajo de [DC-035](#dc-035-el-enganche-de-fase-con-la-red-la-perilla-es-el-top-de-la-portadora-y-la-fase-se-mide-contra-nuestro-propio-ciclo) y la medición pendiente de K4.
+
+El costo de esperar el enganche está medido: **1.3 a 2.5 s** en banco el 1 de diciembre. Contra 30 s de espera, es ruido; contra una transferencia en fase aleatoria, es barato.
+
+```
+batería normal   30 s de estabilidad  +  enganche  +  transferencia alineada
+batería al 10 %                          enganche  +  transferencia alineada
+```
 
 ### Dónde se mide decide si se mide la red o el cableado de uno
 
