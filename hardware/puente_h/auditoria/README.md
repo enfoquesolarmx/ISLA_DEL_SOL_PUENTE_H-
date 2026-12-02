@@ -367,3 +367,7 @@ Los datos de operación, de los MOSFET y de los capacitores están en los diccio
 ---
 
 *Herramientas `auditoria_cobre.py`, `termica_componentes.py` y `sensibilidad.py`: licencia MIT. Documento: CC BY-SA 4.0.*
+
+---
+
+↩ [Volver al índice del proyecto](../../../README.md)

@@ -474,3 +474,7 @@ Las capturas de KiCad tomadas durante la revisión del 2026-11-08, en orden. Se 
 5. Littelfuse, *SSA Series* (shunts de lámina metálica). <https://www.mouser.com/datasheet/2/240/media-3323775.pdf>
 6. BEAMA, *AFDD FAQ fact sheet*: tiempos de IEC 62606 y criterio de ~100 J. <https://www.beama.org.uk/static/84330bcd-90bc-4fe3-87df9d092ec14b89/BEAMA-ARC-FAULT-DETECTION-AFDD-FAQ-Fact-Sheet.pdf>
 7. Documentos del proyecto: [decisiones críticas](../../../docs/decisiones_criticas.md) (DC-014, DC-016) · [corte por hardware](../../../docs/corte_por_hardware.md) · [sensado de corriente](../../../docs/sensado_corriente.md).
+
+---
+
+↩ [Volver al índice del proyecto](../../../README.md)

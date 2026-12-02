@@ -28,3 +28,7 @@ El hardware, la documentación y el firmware se entregan **"tal cual", sin garan
 Copyright (c) 2026 J.G — Proyecto Isla del Sol
 
 > Nota: antes de publicar el hardware, copia el texto completo de la CERN-OHL-S v2 (enlace arriba) en `hardware/LICENSE`, y el texto MIT en `firmware/LICENSE`.
+
+---
+
+↩ [Volver al índice del proyecto](README.md)

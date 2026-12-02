@@ -405,3 +405,7 @@ En ATmega328, convertir a cuentas enteras: `d_comp_cuentas = dt_cuentas` (aplica
 | 2026-11-03 | Módulo IRS2186: P9 en J1-5 unido a GND; J5 sin pad 8 con "X"; J5-9 a GND (reservado) | Módulo IRS declara 500 ns ✓; duda de INA_OUT resuelta | Falta llevar P9 a J1 en el módulo UCC21520 |
 | 2026-11-05 | Nivel lógico de J1 fijado en **5 V** (ATmega328P + 74HC08); pull-up de P9 a 5 V | Un solo valor por módulo (TLP250 con 330 Ω); 3.3 V queda para una etapa posterior con 74HCT08 | — |
 | | | | |
+
+---
+
+↩ [Volver al índice del proyecto](../README.md)

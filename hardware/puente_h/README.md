@@ -443,3 +443,7 @@ La auditoría completa está en [`auditoria/README.md`](auditoria/README.md). Re
 ---
 
 *Hardware bajo licencia CERN-OHL-S v2; documentación CC BY-SA 4.0 (ver `LICENSE.md` en la raíz).*
+
+---
+
+↩ [Volver al índice del proyecto](../../README.md)

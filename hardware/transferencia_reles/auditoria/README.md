@@ -125,3 +125,7 @@ La primera versión usaba relés de **12 V** (155 Ω) alimentados desde 15 V con
 [4] Solucionador: `hardware/puente_h/auditoria/auditoria_cobre.py`.
 
 **Script:** desde esta carpeta, `python3 auditoria_reles.py ../RELAY_TRANSFER_INV_RED.kicad_pcb ../../puente_h/auditoria/auditoria_cobre.py --oz 1 --amp 10 --rc 0.005`
+
+---
+
+↩ [Volver al índice del proyecto](../../../README.md)

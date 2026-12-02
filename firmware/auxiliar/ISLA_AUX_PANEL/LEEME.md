@@ -136,3 +136,7 @@ Los voltajes, las corrientes, la batería y la temperatura siguen siendo **de mu
 | `enlace_aux.h/.cpp` | Maestro I2C hacia el CRÍTICO (misma lógica que `ISLA_AUX_PRUEBA_I2C`) |
 | `enlace_protocolo.h` | Idéntico al del CRÍTICO |
 | `ISLA_AUX_PANEL.ino` | Pantallas, menú y reportes |
+
+---
+
+↩ [Volver al índice del proyecto](../../../README.md)

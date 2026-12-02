@@ -96,3 +96,7 @@ Armar al revés —el micro puesto y después girar el trimmer— es la forma f�
 ---
 
 *Documentación bajo licencia CC BY-SA 4.0 (ver [`LICENSE.md`](LICENSE.md)).*
+
+---
+
+↩ [Volver al índice del proyecto](README.md)

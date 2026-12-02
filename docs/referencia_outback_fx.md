@@ -279,3 +279,7 @@ El FX deja al instalador decidir **cómo** se usa el equipo. En la V1 esa decisi
 ---
 
 *Documentación bajo licencia CC BY-SA 4.0 (ver `LICENSE.md` en la raíz).*
+
+---
+
+↩ [Volver al índice del proyecto](../README.md)

@@ -41,3 +41,7 @@ El ZIP que se reparte para el banco ya viene armado con los ocho adentro.
 Con el analizador, en paralelo: el ancho de D5 (la ISR del ADC) y el hueco
 entre el inicio de D4 y el muestreo — **12 µs según DC-020**, que es la
 afirmación que nadie ha comprobado.
+
+---
+
+↩ [Volver al índice del proyecto](../../../README.md)

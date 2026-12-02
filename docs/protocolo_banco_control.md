@@ -1417,3 +1417,7 @@ Se llena en el banco, con lápiz, y después se pasa aquí.
 ---
 
 *Documentación bajo licencia CC BY-SA 4.0 (ver `LICENSE.md` en la raíz).*
+
+---
+
+↩ [Volver al índice del proyecto](../README.md)

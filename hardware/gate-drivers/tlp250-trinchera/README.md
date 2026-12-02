@@ -379,3 +379,7 @@ Datos: TIP41C/TIP42C (onsemi): V_CEO 100 V, 6 A continua, **10 A pico**, hFE ≥
 - Diodes Inc., FMMT619, FMMT717–FMMT723, ZXTC2061E6 / ZXTC2062E6.
 - Infineon, IRF100P219 datasheet; International Rectifier, IRF540N datasheet.
 - IPC-2221 (ancho de pistas y separaciones).
+
+---
+
+↩ [Volver al índice del proyecto](../../../README.md)

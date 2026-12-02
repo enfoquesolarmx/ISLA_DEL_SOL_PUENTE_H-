@@ -198,3 +198,7 @@ El shunt **flota con VS1**, que salta de 0 a ~48 V a 24 kHz. El amplificador deb
 - N. Mohan, T. Undeland y W. Robbins, *Power Electronics: Converters, Applications and Design*: medición y control de corriente en inversores.
 - D. G. Holmes y T. A. Lipo, *Pulse Width Modulation for Power Converters*: muestreo sincronizado y control de corriente.
 - SMA, *Off-Grid System — Frequency Shift Power Control*: referencia para la formación de red con AC coupling.
+
+---
+
+↩ [Volver al índice del proyecto](../README.md)
