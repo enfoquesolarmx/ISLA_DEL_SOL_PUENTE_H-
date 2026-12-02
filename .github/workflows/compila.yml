@@ -18,12 +18,11 @@
 #  --------------------------------------
 #  `produccion` son los dos sketches que van a la tarjeta. Ésos SÍ bloquean.
 #
-#  `banco` son los sketches de prueba, algunos viejos. Van con
-#  `continue-on-error` A PROPÓSITO y por tiempo limitado: hasta hoy nadie los
-#  ha compilado todos, y no se sabe cuáles siguen vivos. Un semáforo que nace
-#  en rojo se ignora a la semana. La primera corrida dice cuáles pasan; los
-#  que pasen se suben al trabajo que bloquea y los que no, se arreglan o se
-#  archivan. **Este comentario sobra el día que esa lista esté vacía.**
+#  `banco` son los 13 sketches de prueba. Nacieron con `continue-on-error`
+#  porque nadie los había compilado todos y no se sabía cuáles seguían vivos
+#  --un semáforo que nace en rojo se ignora a la semana--. **La primera
+#  corrida, el 2-dic-2026, los pasó todos**, así que bloquean igual que
+#  producción. El andamio se quitó el mismo día que dejó de hacer falta.
 # =============================================================================
 name: compila
 
@@ -53,15 +52,13 @@ jobs:
           verbose: true
 
   banco:
-    name: sketches de banco (informativo, por ahora)
+    name: sketches de banco (bloquea desde el 2-dic-2026)
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 
-      - name: todos los sketches de prueba
+      - name: los 13 sketches de prueba
         uses: arduino/compile-sketches@v1
-        continue-on-error: true
         with:
           fqbn: arduino:avr:nano
           sketch-paths: |
