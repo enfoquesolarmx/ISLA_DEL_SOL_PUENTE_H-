@@ -702,7 +702,8 @@ Una sobrecorriente destruye un MOSFET en microsegundos; el firmware tarda de 10 
 
 - ✅ Protección contra sobrecorriente, sensor ausente, cable roto, sensor sin alimentación, micro en reset y cable del switch suelto, con piezas de menos de un dólar.
 - ✅ El estado de cada condición es medible con multímetro en un solo punto (EN_HW).
-- ⚠️ El enclavamiento depende de los dos micros (con watchdog y latido I2C).
+- ⚠️ El enclavamiento depende de los dos micros (con latido I2C).
+- ⚠️ **Corrección del 2026-12-02: el «watchdog» que decía este renglón es sólo del AUX.** El CRÍTICO **no tiene watchdog en ninguna rama** (buscado con `wdt_enable`, `wdt_reset` y `<avr/wdt.h>`). El respaldo real cuando un micro se cae es **`R24` + el 74HC08**: con cualquier micro en reset, EN_HW cae a 0 y las cuatro salidas del puente quedan bloqueadas. Eso sí existe y está verificado ([`corte_por_hardware.md`](corte_por_hardware.md)). Lo que faltaba no era la protección: era que este renglón nombraba dos respaldos y sólo uno era real. El watchdog del AUX está documentado en [el firmware del AUX](../firmware/auxiliar/README.md#el-watchdog-del-aux).
 - ⚠️ **Q_OK en corto C-E** anula la protección sin que se note: la prueba de sobrecorriente simulada debe repetirse en cada mantenimiento.
 - ⚠️ La tierra del sensor y la de control deben unirse en un solo punto; SENSOR_OK viaja trenzado con su GND.
 - **Prueba en banco mínima:** con J6 desconectado, SW en ON y D12 = 1, EN_HW debe medir **< 0.3 V**. Si mide ~4.5 V, el bloque no protege.
@@ -878,7 +879,8 @@ El umbral duro del shunt DC (60–80 A en el bus, [sensado de corriente](sensado
 - ✅ Los arranques de motor dejan de disparar la protección; los cortos y los arcos paralelos se apagan en ~50 ms (~48 J en el arco) con candado; el MOSFET sigue protegido en µs.
 - ✅ Por defecto se corta: la tolerancia del motor se gana medio ciclo a medio ciclo.
 - ✅ Todo con piezas que ya están: el segundo canal del LM393, D2 del CRÍTICO, A0 y A2.
-- ⚠️ El nivel 2 depende del firmware del CRÍTICO: si se cuelga, quedan el nivel 0 (hardware) y el watchdog.
+- ⚠️ El nivel 2 depende del firmware del CRÍTICO: si se cuelga, queda el **nivel 0 (hardware)**, y nada más.
+- ⚠️ **Corrección del 2026-12-02:** este renglón decía «y el watchdog». El CRÍTICO no tiene watchdog. Y si su lazo se cuelga, **el SPWM sigue saliendo**, porque vive en `ISR(TIMER1_OVF_vect)` y no en el lazo: la salida se queda viva y ciega. El nivel 0 corta por sobrecorriente; **no** corta por batería baja, P9 ni anomalía de red, que son protecciones del lazo.
 - ⚠️ El shunt DC no ve los estados cero: el sensor AC del primario ([sensado de corriente](sensado_corriente.md), sección 4) cierra ese hueco en una revisión posterior.
 - ⚠️ **El arco serie no se detecta en la V1.** Una conexión floja puede calentarse sin que el inversor lo note: apriete y revisión de terminales en cada mantenimiento.
 - **Resuelto (2026-11-08, módulo del sensor V0.2):** el canal B del LM393 original ya cuidaba el sentido de carga, así que el límite se hizo con **un segundo LM393 (U4)** en el módulo, con salida **I_LIM por J2-5 / J6-5** hacia D2 del CRÍTICO (pull-up 10 kΩ, 1 kΩ en serie y 1 nF). Ver el [README del módulo](../hardware/sensores/sensor-dc-ina-comparador/README.md).
@@ -1939,7 +1941,9 @@ A 192 transferencias/s —**20 veces el tráfico de producción, con la mitad de
 - ✅ **Cero pasos perdidos** hasta 20× el tráfico de producción, con `PERDIDAS = 0` en el ADC y `CRC malo = 0` en los dos micros.
 - ✅ El CRÍTICO ya no puede quedarse agarrado al bus, que era el único modo de falla del enlace que le costaba la onda.
 - ✅ La jerarquía de control **no cambió**: el AUX sigue mandando y el AUX_KILL sigue siendo por hardware.
-- ⚠️ **El AUX sí puede trabarse como esclavo.** Es el precio, y es el correcto: necesita su propio reinicio por *watchdog*, pendiente para el firmware del AUX.
+- ⚠️ **El AUX sí puede trabarse como esclavo.** Es el precio, y es el correcto: necesita su propio reinicio por *watchdog*.
+- ✅ **Hecho (encontrado al revisar el 2026-12-02; este renglón decía «pendiente»).** Está implementado en `watchdog_avr.{h,cpp}`: plazo de 1 s, `MCUSR` guardado en `.init3` y defensa contra el bucle del cargador de arranque viejo. **Armado** en `ISLA_AUX_PANEL_LCD` y en `ISLA_AUX_PRUEBA_I2C_ESCLAVO`. Documentado en [el firmware del AUX](../firmware/auxiliar/README.md#el-watchdog-del-aux).
+- ⚠️ **Pero `ISLA_AUX_PANEL` tiene los archivos y NO lo arma:** su `.ino` no incluye el encabezado y nadie llama `wdt_arrancar()`; sólo corre el salvavidas de `.init3`. **Pendiente decidir** si es olvido o si ese sketch quedó superado por el del LCD.
 - ⚠️ **La dirección del AUX es 0x21, a propósito distinta de 0x20.** Así una tarjeta con firmware viejo no contesta por error si alguien mezcla versiones en la trinchera.
 - ⚠️ **El costo escala con el tráfico, no con el tiempo.** Si algún día el enlace tiene que ir más rápido que 10/s, lo que se gasta es tiempo de lazo: a 192/s se va la mitad. El margen está medido, pero no es infinito.
 
