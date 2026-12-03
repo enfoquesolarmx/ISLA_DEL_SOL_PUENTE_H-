@@ -4,9 +4,13 @@
 **Proyecto:** Puente H — prototipo SPWM "Isla del Sol" (inversor 48 V → 127 V / 60 Hz, 1000 W; modo cargador 1 kVA)
 **Módulo:** gate driver de **medio puente H** (una rama: MOSFET alto + MOSFET bajo) con bootstrap. Es el **módulo principal de producción**: bajo costo y 500 ns de tiempo muerto
 **Intercambiable con:** UCC21520DW y TLP250 de trinchera (misma interfaz J1/J5, mismo firmware)
-**Estado (2026-12-02):** ✅ **DRC sin infracciones, 0 elementos no conectados y paridad esquema ↔ placa corrida.** Montaje **SMD**. Separación del dominio HV **verificada en 0.600 mm por dos caminos independientes** (ver sección 10). **Listo para fabricar**; pendiente la validación en banco
+**Versión del diseño:** **V.0.1.NOV.26.J.G** — la que va serigrafiada en la placa, junto a la leyenda del tiempo muerto. **Diseño de noviembre de 2026, montaje SMD.** Primera versión fabricable: se valida en banco antes de trabajarla a fondo
+**Estado:** ✅ **Verificado el 2026-12-02: DRC sin infracciones, 0 elementos no conectados y paridad esquema ↔ placa corrida.** Separación del dominio HV **medida en 0.600 mm por dos caminos independientes** (sección 10). **Listo para fabricar** (hacen falta **2 módulos**: J10 y J9); pendiente la validación en banco
 **KiCad:** archivos en formato **10.0** (`20260206` / `20260306`). **No se abren con KiCad 9**
-**Fecha:** 2026-11-03 (esquemático por bloques: 2026-11-12; SMD, DRC y paridad: 2026-12-02)
+
+> 📌 **La versión no cambió en diciembre, y es a propósito.** El 2026-12-02 el proyecto se convirtió de KiCad 9 a 10 y se le agregaron la clase de red `HV`, el archivo de reglas y la separación de zona de 0.6 mm. **Nada de eso cambia el diseño: cambia el formato y agrega la verificación.** El montaje SMD, las huellas y el circuito son los de noviembre. Por eso la serigrafía dice NOV.26 y dice la verdad.
+>
+> **Deuda conocida de la V0.1, a propósito:** el aviso de huella de D5 (serigrafía de polaridad editada, sin guardar en biblioteca) y las huellas `HandSolder` de R1/R2 mezcladas con las estándar del resto. **Ninguna afecta la fabricación**; se resuelven cuando el módulo esté validado en banco.
 **Documentos relacionados:** [`docs/identificacion_dt_pin9.md`](../../../docs/identificacion_dt_pin9.md), [`docs/compensacion_adaptativa_tiempo_muerto.md`](../../../docs/compensacion_adaptativa_tiempo_muerto.md), [módulo TLP250](../tlp250-trinchera/README.md)
 
 > Verificar los valores marcados con *(verificar)* contra el esquemático de KiCad antes de fabricar.
@@ -241,7 +245,8 @@ Los MOSFET en paralelo deben ser **del mismo número de parte** (idealmente del 
 | --- | --- | --- | --- |
 | 2026-11-03 | P9 en J1-5 unido a GND; J5 sin pad 8 con "X"; J5-9 a GND (reservado) | Módulo declara 500 ns ✓ | Serigrafía "OPERACION DT IRS2186=500NS", thermal reliefs en J1, DRC, fabricar |
 | 2026-11-12 | Esquemático reordenado por bloques A–F con notas de diseño; J2 → **J1**, zener 1SMA5931B1 → **D6**, red D5-K → **VB1**; D5 con símbolo de diodo rápido (no Schottky); valores con voltaje y dieléctrico; J5-3 y J5-8 marcados sin conexión; PWR_FLAG en 15V y GND para el ERC; README corregido: R9 va **después** de D5 | Conexiones idénticas a la versión anterior (comparadas pin por pin). Referencias y nombre de red sincronizados en el PCB | En KiCad: Actualizar PCB desde esquemático (F8) para traer los valores nuevos, ERC y DRC |
-| 2026-12-02 | **Montaje pasado a SMD** y proyecto convertido a **KiCad 10**. Se creó la clase de red `HV` (VS1, VB1, HA_OUT, Net-(D5-K)) y el archivo `GATE_DRIVER_IRS2186.kicad_dru` con la regla de 0.6 mm entre el dominio HV y el resto; la separación de zona subió de 0.5 a 0.6 mm | **DRC: 0 infracciones, 0 no conectados.** Paridad esquema ↔ placa corrida por primera vez: 1 aviso, el pin 8 de J5, que es la llave mecánica a propósito. Dominio HV medido en **0.600 mm** con `herramientas/mide_separacion.py`, por fuera de KiCad; lazo de compuerta intacto en 0.250 mm | Excluir con comentario el pin 8 de J5; decidir si la huella de D5 con su marca de polaridad se guarda en `Isla_del_Sol.pretty`; fabricar (**2 módulos**: J10 y J9) y validar en banco |
+| 2026-12-02 | **Cambio de versión de KiCad: 9.0 → 10.0** (`20241229`/`20250114` → `20260206`/`20260306`). **El diseño no cambia:** se agregan la clase de red `HV` (VS1, VB1, HA_OUT, Net-(D5-K)), el archivo `GATE_DRIVER_IRS2186.kicad_dru` con la regla de 0.6 mm entre el dominio HV y el resto, y la separación de zona sube de 0.5 a 0.6 mm | **DRC: 0 infracciones, 0 no conectados.** **Paridad esquema ↔ placa corrida por primera vez:** 1 aviso, el pin 8 de J5, que es la llave mecánica a propósito. Antes de la regla había **4 parejas por debajo de los 0.6 mm**, las dos peores en 0.500; al rellenar con la regla puesta subieron a **0.600**. Medido con `herramientas/mide_separacion.py`, por fuera de KiCad. Lazo de compuerta intacto en 0.250 mm | Excluir con comentario el pin 8 de J5 y el aviso de huella de D5; fabricar (**2 módulos**: J10 y J9) y validar en banco |
+| 2026-12-02 | **Corrección de esta misma bitácora.** El renglón anterior decía «montaje pasado a SMD» con fecha de diciembre | **Falso: el SMD ya estaba en los archivos de noviembre** — 10 piezas SMD y 3 de agujero pasado, idénticas en los dos archivos, con la misma huella en R9. En diciembre sólo se cambió la versión de KiCad y se agregó la verificación. **La serigrafía `V.0.1.NOV.26.J.G` es correcta y se queda** | — |
 | | | | |
 
 ---
@@ -325,7 +330,7 @@ Un DRC limpio **con exclusiones** está limpio **a condición de que esas exclus
 
 ---
 
-## 12. Lista de componentes (montaje SMD, 2026-12-02)
+## 12. Lista de componentes (montaje SMD, diseño de noviembre de 2026)
 
 | Ref | Valor | Huella | Nota |
 | --- | --- | --- | --- |
