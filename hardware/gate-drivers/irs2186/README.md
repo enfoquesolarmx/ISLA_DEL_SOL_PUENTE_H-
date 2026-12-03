@@ -4,8 +4,9 @@
 **Proyecto:** Puente H — prototipo SPWM "Isla del Sol" (inversor 48 V → 127 V / 60 Hz, 1000 W; modo cargador 1 kVA)
 **Módulo:** gate driver de **medio puente H** (una rama: MOSFET alto + MOSFET bajo) con bootstrap. Es el **módulo principal de producción**: bajo costo y 500 ns de tiempo muerto
 **Intercambiable con:** UCC21520DW y TLP250 de trinchera (misma interfaz J1/J5, mismo firmware)
-**Estado:** diseño terminado con P9 en J1; esquemático reordenado por bloques (2026-11-12). Pendiente: DRC final, fabricación y validación en banco
-**Fecha:** 2026-11-03 (esquemático por bloques: 2026-11-12)
+**Estado (2026-12-02):** ✅ **DRC sin infracciones, 0 elementos no conectados y paridad esquema ↔ placa corrida.** Montaje **SMD**. Separación del dominio HV **verificada en 0.600 mm por dos caminos independientes** (ver sección 10). **Listo para fabricar**; pendiente la validación en banco
+**KiCad:** archivos en formato **10.0** (`20260206` / `20260306`). **No se abren con KiCad 9**
+**Fecha:** 2026-11-03 (esquemático por bloques: 2026-11-12; SMD, DRC y paridad: 2026-12-02)
 **Documentos relacionados:** [`docs/identificacion_dt_pin9.md`](../../../docs/identificacion_dt_pin9.md), [`docs/compensacion_adaptativa_tiempo_muerto.md`](../../../docs/compensacion_adaptativa_tiempo_muerto.md), [módulo TLP250](../tlp250-trinchera/README.md)
 
 > Verificar los valores marcados con *(verificar)* contra el esquemático de KiCad antes de fabricar.
@@ -240,6 +241,7 @@ Los MOSFET en paralelo deben ser **del mismo número de parte** (idealmente del 
 | --- | --- | --- | --- |
 | 2026-11-03 | P9 en J1-5 unido a GND; J5 sin pad 8 con "X"; J5-9 a GND (reservado) | Módulo declara 500 ns ✓ | Serigrafía "OPERACION DT IRS2186=500NS", thermal reliefs en J1, DRC, fabricar |
 | 2026-11-12 | Esquemático reordenado por bloques A–F con notas de diseño; J2 → **J1**, zener 1SMA5931B1 → **D6**, red D5-K → **VB1**; D5 con símbolo de diodo rápido (no Schottky); valores con voltaje y dieléctrico; J5-3 y J5-8 marcados sin conexión; PWR_FLAG en 15V y GND para el ERC; README corregido: R9 va **después** de D5 | Conexiones idénticas a la versión anterior (comparadas pin por pin). Referencias y nombre de red sincronizados en el PCB | En KiCad: Actualizar PCB desde esquemático (F8) para traer los valores nuevos, ERC y DRC |
+| 2026-12-02 | **Montaje pasado a SMD** y proyecto convertido a **KiCad 10**. Se creó la clase de red `HV` (VS1, VB1, HA_OUT, Net-(D5-K)) y el archivo `GATE_DRIVER_IRS2186.kicad_dru` con la regla de 0.6 mm entre el dominio HV y el resto; la separación de zona subió de 0.5 a 0.6 mm | **DRC: 0 infracciones, 0 no conectados.** Paridad esquema ↔ placa corrida por primera vez: 1 aviso, el pin 8 de J5, que es la llave mecánica a propósito. Dominio HV medido en **0.600 mm** con `herramientas/mide_separacion.py`, por fuera de KiCad; lazo de compuerta intacto en 0.250 mm | Excluir con comentario el pin 8 de J5; decidir si la huella de D5 con su marca de polaridad se guarda en `Isla_del_Sol.pretty`; fabricar (**2 módulos**: J10 y J9) y validar en banco |
 | | | | |
 
 ---
@@ -252,6 +254,97 @@ Los MOSFET en paralelo deben ser **del mismo número de parte** (idealmente del 
 - Texas Instruments, SLUA887A, "Bootstrap circuitry selection for half-bridge configurations".
 - Infineon, IRF100P219 datasheet.
 - IPC-2221 (separaciones eléctricas).
+
+---
+
+## 10. El dominio HV: la regla que lo vigila, y la medición
+
+> **Un DRC limpio no prueba lo que el esquemático pide; prueba lo que la regla pregunta.** Hasta el 2026-12-02 este proyecto tenía **una sola clase de red con 0.2 mm** y ningún archivo de reglas, así que el DRC salía en cero **sin comprobar nunca** los 0.6 mm que la sección 5 pide entre el dominio HV y el resto.
+
+### La regla
+
+`GATE_DRIVER_IRS2186.kicad_dru`, que KiCad toma solo al correr el DRC:
+
+```
+(version 1)
+
+(rule "dominio HV contra el resto"
+   (constraint clearance (min 0.6mm))
+   (condition "(A.NetClass == 'HV') && (B.NetClass != 'HV')"))
+```
+
+Y la clase **`HV`** en *Configuración de la placa → Clases de red*, con **`VS1`, `VB1`, `HA_OUT` y `Net-(D5-K)`** asignadas por patrón.
+
+> ⚠️ **La clase `HV` lleva separación de 0.2 mm, igual que `Default`.** Los 0.6 los impone **sólo** la regla, que distingue "HV contra no-HV". Si se le pusieran 0.6 a la clase, aplicaría **también entre redes HV** y marcaría el lazo de compuerta —VS1 contra HA_OUT, a 0.25 mm **a propósito**— como violación. El criterio es de **aislamiento entre dominios**, no de separación interna.
+
+### La medición, hecha por fuera de KiCad
+
+Con [`herramientas/mide_separacion.py`](../../../herramientas/mide_separacion.py), que mide cobre contra cobre sobre el `.kicad_pcb` —pads con su forma y giro, pistas con su ancho, vías y los polígonos rellenos de las zonas:
+
+| Pareja | Separación |
+| --- | --- |
+| VS1 ↔ 15V | **0.600 mm** |
+| VB1 ↔ LA_OUT | **0.600 mm** |
+| VS1 ↔ LA_OUT | **0.600 mm** |
+| HA_OUT ↔ LA_OUT | 0.625 mm |
+| (B.Cu, lo más justo de la otra cara) | 0.840 mm |
+
+**Peor del dominio HV: 0.600 mm. Cumple.**
+
+Y la otra cara de la moneda, que importa igual: el **lazo de compuerta sigue en 0.250 mm** (VS1 ↔ HA_OUT, F.Cu). Entre esas dos no hay voltaje de bus sino los ~15 V de VB−VS, y el lazo conviene apretado para que la inductancia del flanco sea baja. **Apretar el aislamiento no aflojó el lazo.**
+
+> 📌 **Por qué el DRC no reporta nada y aun así el criterio se cumple.** La separación de zona del proyecto subió de 0.5 a **0.6 mm**: al rellenar, las zonas **retroceden solas** y la violación deja de existir en vez de reportarse. La regla trabaja **previniendo**. Eso hace que el cero del DRC sea indistinguible de "la regla no está aplicando" — por eso la medición externa no es adorno: **es lo único que separa las dos lecturas.**
+
+### Comprobación de que la regla está viva
+
+Si alguien toca la clase o los patrones, la regla deja de aplicar **en silencio** y el DRC sigue en cero. La forma de comprobarlo: **borrar temporalmente una red de la clase `HV` y volver a correr el DRC.** Debe aparecer una infracción. Si no aparece, la regla no está conectada.
+
+---
+
+## 11. Exclusiones del DRC: 20, y por qué
+
+Un DRC limpio **con exclusiones** está limpio **a condición de que esas exclusiones sean deliberadas**. Éstas son:
+
+| Cuántas | Tipo | Razón |
+| --- | --- | --- |
+| 12 | `silk_overlap` | Serigrafía encima de serigrafía, alrededor de J5. Cosmético |
+| 6 | `silk_over_copper` | Serigrafía encima de cobre, mismo sector. Cosmético |
+| 1 | `lib_footprint_mismatch` en **J5** | **El pad 8 se quitó a propósito: es la llave mecánica** (sección 2.2). La huella tiene 8 pads de 9 |
+| 1 | `lib_footprint_mismatch` en **D6** | Serigrafía editada para marcar la polaridad del zener |
+
+### ⚠️ Dos avisos vivos, y ninguno es un defecto
+
+**`No se encontró pad para el pin 8 en el esquema` — huella J5.** Es la **paridad esquema ↔ placa** haciendo su trabajo: el símbolo `Conn_01x09_Socket` tiene nueve pines y la huella ocho pads. El pin 8 es la llave y no lleva red, por eso "Elementos no conectados" sigue en 0.
+
+> 🛑 **No se arregla agregando el pad.** Si alguien "limpia" este aviso poniendo el pad 8, mata el poka-yoke: el módulo empieza a entrar al revés en J10/J9 y se queman compuertas. **El aviso se excluye con comentario, no se corrige.**
+
+**`lib_footprint_mismatch` en D5.** La serigrafía de D5 se editó para marcar la dirección del diodo. **Pendiente de decidir:** excluir con comentario, o guardar la huella con la marca en `Isla_del_Sol.pretty` como huella del proyecto. Para una pieza polarizada que va a soldar un trinchero, lo segundo es mejor: la marca deja de ser una excepción y la heredan los demás módulos.
+
+---
+
+
+---
+
+## 12. Lista de componentes (montaje SMD, 2026-12-02)
+
+| Ref | Valor | Huella | Nota |
+| --- | --- | --- | --- |
+| U1 | IRS2186S | `SOIC-8_3.9x4.9mm_P1.27mm` | |
+| D5 | ES1D | `D_SMA` | Rápido de bootstrap, **no Schottky**. Serigrafía editada: marca de polaridad |
+| D6 | 1SMA5931BT3G 18 V | `D_SMA` | Zener, cátodo a VB1. Serigrafía editada: marca de polaridad |
+| **R9** | **2.2 Ω 1 W** | `R_1210_3225Metric` | ⚠️ **Un 1210 de película gruesa estándar es de 0.5 W.** Hay que pedir expresamente uno de **1 W**; si la lista dice sólo "2.2 Ω 1210", va a llegar el de 0.5 W |
+| R1, R2 | 10 kΩ | `R_1206_..._HandSolder` | Pulldowns de HIN y LIN. Huella con pads alargados para soldar a mano |
+| C1 | 10 µF 25 V X7R | `C_1206_3216Metric` | Desacoplo de VCC |
+| C2, C9 | 10 µF 50 V X7R | `C_1206_3216Metric` | Bootstrap. **Dos, porque el X7R pierde capacidad con el voltaje de CD** |
+| C4 | 1 µF 25 V X7R | `C_1206_3216Metric` | |
+| C3 | 47–100 µF 25 V | `CP_Radial_D8.0mm_P3.50mm` | **Agujero pasado** |
+| J1 | Bornera 5 × 3.5 mm | `PhoenixContact_SPT_1.5_5-H-3.5` | **Agujero pasado.** H · GND · L · GND · P9 |
+| J5 | Header 1×09, 2.54 mm | `PinHeader_1x09_P2.54mm_Vertical` | **Agujero pasado. Sin el pad 8: es la llave mecánica** |
+| NT1 | GND_K – GND | `NetTie-2_SMD_Pad0.5mm` | Une el retorno Kelvin del lado bajo con GND en un solo punto |
+
+**14 componentes: 10 SMD, 3 de agujero pasado y el net-tie.**
+
+> ⚠️ **R1 y R2 llevan huella `HandSolder` y el resto no.** No está mal, pero es una mezcla: si la idea es soldar todo a mano conviene emparejarlo, y si va a ensamblaje automático los pads alargados sobran. **Pendiente de decidir** — por ahora queda anotado para que no parezca descuido.
 
 ---
 
