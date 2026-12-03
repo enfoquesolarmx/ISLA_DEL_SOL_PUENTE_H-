@@ -237,6 +237,10 @@ Pendiente en el CRÍTICO: prueba de banco de la lectura de P9 (paso 3, ya escrit
 12. **[Firmware del CRÍTICO](firmware/critico/README.md):** cómo se genera la SPWM híbrida en el ATmega328P, por qué una LUT de cuarto de onda, cómo el timer hace el tiempo muerto y cómo se verifica en la PC antes de tocar el banco.
 13. **[Sensado de corriente](docs/sensado_corriente.md)** y **[compensación de tiempo muerto](docs/compensacion_adaptativa_tiempo_muerto.md):** los siguientes pasos, cuando el hardware ya esté validado.
 
+## Pendientes de banco
+
+Lo que **no se puede cerrar sin hardware encendido**, en orden de prioridad y con qué se mide cada cosa: **[pendientes de banco](docs/pendientes_de_banco.md)**. El primero es 🔴: hay un **defecto medido vivo en `main`** — el bloqueo de 212 ciclos del enlace I2C, con el arreglo ya escrito y sin usar.
+
 ## Herramientas
 
 - **KiCad** (esquemáticos y PCB). La **tarjeta de control** está guardada en formato de **KiCad 10**; las ocho tarjetas restantes siguen en **KiCad 9** y se migrarán en cuanto se validen. KiCad 10 abre las dos; KiCad 9 **no** abre la de control.
