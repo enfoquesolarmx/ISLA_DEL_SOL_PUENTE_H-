@@ -125,6 +125,15 @@ def forma_pad(pad, fx, fy, fang, num2nom):
             gx, gy = gira(ex, ey, tot)
             pts.append((cx + gx, cy + gy))
         g = Polygon(pts)
+        if forma == 'roundrect':
+            # Las esquinas van redondeadas: aproximarlas como cuadradas mete
+            # cobre que no existe y reporta separaciones MENORES que las reales,
+            # justo en las esquinas -- que es donde las zonas se arriman.
+            rr = hijo(pad, 'roundrect_rratio')
+            if rr is not None:
+                r = num(rr[1]) * min(w, h)
+                if r > 0:
+                    g = g.buffer(-r, join_style=2).buffer(r, 32, join_style=1)
         if forma == 'oval':
             if w >= h:
                 ejes = [(-(w - h) / 2, 0.0), ((w - h) / 2, 0.0)]; radio = h / 2
