@@ -135,6 +135,7 @@ Los voltajes, las corrientes, la batería y la temperatura siguen siendo **de mu
 | `botonera.h/.cpp` | Escalera en A7: umbrales, antirrebote y sostenido 3 s |
 | `enlace_aux.h/.cpp` | Maestro I2C hacia el CRÍTICO (misma lógica que `ISLA_AUX_PRUEBA_I2C`) |
 | `enlace_protocolo.h` | Idéntico al del CRÍTICO |
+| `watchdog_avr.h/.cpp` | Perro guardián interno del ATmega328P: plazo de 1 s, `MCUSR` guardado en `.init3` y defensa contra el bucle del cargador viejo. ⚠️ **Está aquí pero este sketch NO lo arma** — ver [el watchdog del AUX](../README.md#el-watchdog-del-aux) |
 | `ISLA_AUX_PANEL.ino` | Pantallas, menú y reportes |
 
 ---
