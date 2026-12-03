@@ -174,6 +174,42 @@ def prueba_se_tocan():
     comprueba("pistas de 1.0 a 1 mm de eje (borde con borde)", distancia(t, 'A', 'B'), 0.0, 1e-9)
 
 
+def prueba_roundrect_esquina():
+    """EL ERROR 5. Un pad roundrect NO es un rectángulo: sus esquinas van cortadas.
+
+    Aproximarlas como cuadradas mete cobre que no existe, y lo mete justo en la
+    diagonal de la esquina -- que es donde las zonas se arriman. El resultado son
+    violaciones INVENTADAS: el script reporta menos separación de la que hay.
+
+    Pasó de verdad, el 2026-12-03, en el GATE_DRIVER_IRS2186: reportaba
+    VS1 <-> 15V en 0.582 mm contra un criterio de 0.6, y el valor real era
+    0.601. Los dos "contactos" caían exactamente en la esquina de un pad.
+
+    Geometría de la prueba: pad A de 2x2 con rratio 0.25 (radio 0.5), así que
+    su esquina es un arco con centro en (10.5, 10.5). Pad B, pequeño, con su
+    esquina más cercana en (11.9, 11.9).
+
+        con esquina cuadrada:  |(11.9,11.9) - (11,11)|      = 1.2728
+        con esquina redonda:   |(11.9,11.9) - (10.5,10.5)| - 0.5 = 1.4799
+    """
+    print("\n7) esquinas de un pad roundrect (el error 5)")
+    cuerpo = (
+        '\t(footprint "prueba:A"\n\t\t(layer "F.Cu")\n\t\t(at 10 10 0)\n'
+        '\t\t(property "Reference" "A" (at 0 0 0))\n'
+        '\t\t(pad "1" smd roundrect\n\t\t\t(at 0 0 0)\n\t\t\t(size 2 2)\n'
+        '\t\t\t(roundrect_rratio 0.25)\n'
+        '\t\t\t(layers "F.Cu")\n\t\t\t(net 1 "A")\n\t\t)\n\t)\n'
+        '\t(footprint "prueba:B"\n\t\t(layer "F.Cu")\n\t\t(at 12 12 0)\n'
+        '\t\t(property "Reference" "B" (at 0 0 0))\n'
+        '\t\t(pad "1" smd rect\n\t\t\t(at 0 0 0)\n\t\t\t(size 0.2 0.2)\n'
+        '\t\t\t(layers "F.Cu")\n\t\t\t(net 2 "B")\n\t\t)\n\t)'
+    )
+    d = distancia(placa(cuerpo), 'A', 'B')
+    comprueba("pad roundrect contra su vecino en diagonal", d, 1.4799, 2e-3)
+    if d < 1.35:
+        print("      (ese valor es el de una esquina CUADRADA: el radio no se aplicó)")
+
+
 def prueba_conectividad_contra_geometria(pcb):
     """LA QUE IMPORTA. Cada extremo de pista cae sobre cobre de su propia red.
 
@@ -250,6 +286,7 @@ def main():
     prueba_ovalado_alto()
     prueba_pista_con_ancho()
     prueba_se_tocan()
+    prueba_roundrect_esquina()
 
     pcbs = sys.argv[1:]
     if not pcbs:
