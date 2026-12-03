@@ -1,0 +1,5 @@
+(version 1)
+
+(rule "dominio HV contra el resto"
+   (constraint clearance (min 0.6mm))
+   (condition "(A.NetClass == 'HV') && (B.NetClass != 'HV')"))
