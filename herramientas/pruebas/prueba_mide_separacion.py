@@ -33,6 +33,26 @@ pista). Si la geometría calculada no coincide con la conectividad que KiCad ya
 resolvió, la geometría está mal. No hace falta saber la respuesta correcta de
 antemano: la placa se delata sola.
 
+LA SEGUNDA INVARIANTE: NINGUNA RED ENCIMA DE OTRA
+-------------------------------------------------
+`prueba_sin_traslapes` corre `herramientas/busca_traslapes.py` sobre todas las
+placas. Es más burda que medir separaciones y por eso vale: no necesita saber
+el criterio de cada placa, ni clases de red, ni reglas propias. Un traslape es
+un corto o un relleno de zonas viejo; nunca es una decisión de diseño.
+
+La agregó el caso del 2026-12-03: en SENSOR_DC_INA_COMPARADOR_V2 el plano de
+GND estaba montado sobre la pista de SENSOR_OK, 0.426 x 0.300 mm — el ancho
+completo— saliendo del pad Q1.1. En cobre, eso era la falla que ese módulo
+describe como la única de una sola pieza que anula el disparo duro de DC-014
+sin que se note. El DRC de KiCad había dicho "sin errores": rellena las zonas
+en memoria antes de correr, así que midió una placa distinta de la del archivo,
+que es la que se fabrica.
+
+`prueba_traslape_sintetico` es su control positivo. Una auditoría que recorre
+nueve placas y dice "ok" nueve veces puede estar diciendo "no encontré nada"
+porque no buscó — ya pasó una vez en este archivo, cuando el parser leía 0 de
+1492 extremos y la prueba decía "ok". Por eso se le da algo que encontrar.
+
 Uso:  python3 -I herramientas/pruebas/prueba_mide_separacion.py
       python3 -I herramientas/pruebas/prueba_mide_separacion.py PLACA.kicad_pcb
 """
@@ -52,6 +72,7 @@ except ImportError:
     sys.exit(2)
 
 import mide_separacion as M
+import busca_traslapes as BT
 
 
 fallos = []
@@ -279,6 +300,65 @@ def prueba_conectividad_contra_geometria(pcb):
         print(f"      ok    los {total} extremos caen sobre cobre de su propia red")
 
 
+def prueba_traslape_sintetico():
+    """CONTROL POSITIVO: si el buscador no ve un traslape que SÍ está, no sirve.
+
+    Dos pistas de redes distintas, cruzadas en ángulo recto, 0.4 mm de ancho
+    cada una: el cuadro común es 0.4 × 0.4 = 0.16 mm². Del mismo orden que el
+    caso real del sensor (0.1242 mm²).
+
+    Esta prueba existe por la lección de la otra: un chequeo que recorre nueve
+    placas y dice "ok" nueve veces puede estar diciendo "no encontré nada"
+    porque no buscó. Aquí se le da algo que encontrar.
+    """
+    print("\n   traslape sintético (control positivo)")
+    texto = placa(pista(10, 10, 20, 10, 0.4, 1) + '\n' +
+                  pista(15, 5, 15, 15, 0.4, 2))
+    with tempfile.NamedTemporaryFile('w', suffix='.kicad_pcb', delete=False,
+                                     encoding='utf-8') as f:
+        f.write(texto)
+        ruta = f.name
+    try:
+        h = BT.traslapes(ruta)
+        if not h:
+            print("      FALLA  no vio un traslape de 0.16 mm2 puesto a propósito")
+            fallos.append('traslape sintético')
+            return
+        area, capa, ra, rb, cx, cy = h[0]
+        comprueba('área del traslape', area, 0.16, tol=1e-3)
+        ok = {ra, rb} == {'A', 'B'} and abs(cx - 15) < 1e-6 and abs(cy - 10) < 1e-6
+        print(f"      {'ok  ' if ok else 'FALLA'}  lo ubica en ({cx:.2f}, {cy:.2f}) "
+              f"entre '{ra}' y '{rb}'")
+        if not ok:
+            fallos.append('ubicación del traslape')
+    finally:
+        os.unlink(ruta)
+
+
+def prueba_sin_traslapes(pcb):
+    """Ninguna red del repositorio debe estar encima de otra.
+
+    Un traslape es un corto o un relleno de zonas viejo guardado en el archivo.
+    Nunca es una decisión de diseño, así que no hay criterio que afinar ni
+    excepción que justificar: la placa pasa o no pasa.
+    """
+    nombre = os.path.basename(pcb).replace('.kicad_pcb', '')
+    try:
+        h = BT.traslapes(pcb)
+    except Exception as e:
+        print(f"   FALLA  {nombre}: {e}")
+        fallos.append(f'traslapes {nombre}')
+        return
+    if h:
+        print(f"   FALLA  {nombre}: {len(h)} traslape(s)")
+        for a, capa, ra, rb, cx, cy in h:
+            print(f"      {capa} '{ra}' encima de '{rb}'  {a:.4f} mm2 "
+                  f"en ({cx:.2f}, {cy:.2f})")
+        fallos.append(f'traslapes {nombre}')
+    else:
+        print(f"   ok     {nombre}: sin traslapes")
+
+
 def main():
     print("PRUEBA DE REGRESIÓN DE mide_separacion.py")
     prueba_sin_giro()
@@ -287,6 +367,7 @@ def main():
     prueba_pista_con_ancho()
     prueba_se_tocan()
     prueba_roundrect_esquina()
+    prueba_traslape_sintetico()
 
     pcbs = sys.argv[1:]
     if not pcbs:
@@ -297,6 +378,10 @@ def main():
                     pcbs.append(os.path.join(d, f))
     for p in sorted(pcbs):
         prueba_conectividad_contra_geometria(p)
+
+    print("\nTRASLAPES: ninguna red encima de otra")
+    for p in sorted(pcbs):
+        prueba_sin_traslapes(p)
 
     print()
     if fallos:
