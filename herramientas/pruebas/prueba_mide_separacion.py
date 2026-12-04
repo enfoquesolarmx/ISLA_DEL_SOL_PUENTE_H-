@@ -248,7 +248,11 @@ def prueba_conectividad_contra_geometria(pcb):
     # Pasó de verdad: el tokenizador borraba desde '#' hasta el fin de línea
     # creyendo que era un comentario, se comía los paréntesis de cierre y
     # dejaba fuera 234 pistas de 234. La prueba decía "ok" sobre 0 extremos.
-    for clave in ('segment', 'footprint', 'zone', 'via'):
+    # 'arc' entró a esta lista el 2026-12-03, y tarde: la versión con curvas
+    # del IRS2186 traía 83 segment y 31 arc, la herramienta leía sólo los 83,
+    # reportaba "CUMPLE 0.601 mm" ignorando el 27 % del cobre, y esta prueba
+    # decía "ok" sobre 166 extremos — que son exactamente 83 × 2.
+    for clave in ('segment', 'arc', 'footprint', 'zone', 'via'):
         # con frontera de palabra: '(zone' tambien casaria con '(zone_connect',
         # y '(footprint' con '(footprints'. Contar de mas es una falsa alarma.
         en_texto = len(re.findall(r'\(' + clave + r'(?![A-Za-z0-9_])', crudo))
@@ -268,25 +272,36 @@ def prueba_conectividad_contra_geometria(pcb):
                 pass
     geo = M.recoge(raiz, num2nom)
 
-    malos, total = [], 0
-    for seg in M.hijos(raiz, 'segment'):
-        red = M.red_de(seg, num2nom)
-        if red in (None, '', 'no_net'):
-            continue
-        capa = M.hijo(seg, 'layer')[1]
-        propio = geo.get(capa, {}).get(red, [])
-        if not propio:
-            continue
-        u = unary_union(propio)
-        for extremo in ('start', 'end'):
-            n = M.hijo(seg, extremo)
-            p = Point(M.num(n[1]), M.num(n[2]))
-            total += 1
-            # el punto tiene que estar DENTRO del cobre de su propia red
-            if u.distance(p) > 1e-6:
-                malos.append((red, capa, p.x, p.y, u.distance(p)))
+    malos, total, n_arcos = [], 0, 0
+    # Rectas y CURVAS. Del arco se revisan los tres puntos que KiCad guarda:
+    # principio, medio y fin. El MEDIO es el que vale doble, porque si la
+    # polilínea se fuera por el camino largo (el complemento del arco) los
+    # extremos seguirían cayendo bien y sólo el medio lo delataría.
+    for clave, extremos in (('segment', ('start', 'end')),
+                            ('arc', ('start', 'mid', 'end'))):
+        for pista_ in M.hijos(raiz, clave):
+            red = M.red_de(pista_, num2nom)
+            if red in (None, '', 'no_net'):
+                continue
+            capa = M.hijo(pista_, 'layer')[1]
+            propio = geo.get(capa, {}).get(red, [])
+            if not propio:
+                continue
+            if clave == 'arc':
+                n_arcos += 1
+            u = unary_union(propio)
+            for extremo in extremos:
+                n = M.hijo(pista_, extremo)
+                if n is None:
+                    continue
+                p = Point(M.num(n[1]), M.num(n[2]))
+                total += 1
+                # el punto tiene que estar DENTRO del cobre de su propia red
+                if u.distance(p) > 1e-6:
+                    malos.append((red, capa, p.x, p.y, u.distance(p)))
 
-    print(f"      {total} extremos de pista revisados")
+    extra = f" ({n_arcos} de ellas curvas)" if n_arcos else ""
+    print(f"      {total} extremos de pista revisados{extra}")
     if total == 0 and re.search(r'\(segment(?![A-Za-z0-9_])', crudo):
         print("      FALLA  la placa tiene pistas y no se revisó ni un extremo")
         fallos.append(f"revisión vacía en {os.path.basename(pcb)}")
@@ -298,6 +313,41 @@ def prueba_conectividad_contra_geometria(pcb):
         fallos.append("conectividad contra geometría")
     else:
         print(f"      ok    los {total} extremos caen sobre cobre de su propia red")
+
+
+def prueba_arco():
+    """CONTROL POSITIVO del arco: que tome el camino que pide el punto MEDIO.
+
+    KiCad guarda principio, MEDIO y fin. Sin el medio, un arco y su complemento
+    son el mismo dato. Esta prueba se cae ruidosamente si se va por el otro lado.
+
+    Arco de radio 5 centrado en (10,10), de (15,10) pasando por ARRIBA (10,15)
+    hasta (5,10) — media circunferencia superior. Ancho 0.4, o sea ±0.2.
+
+    Punto de prueba: un pad diminuto en (10,4), ABAJO del centro.
+
+        camino correcto (por arriba): lo más cercano son los extremos
+            |(10,4)-(5,10)| - 0.2 = sqrt(25+36) - 0.2 = 7.6102
+        camino equivocado (por abajo): pasaría por (10,5)
+            5 - 1 ... o sea 1 - 0.2 = 0.8
+
+    Siete milímetros de diferencia: no hay forma de confundirlos.
+    """
+    print("\n8) pista curva: que tome el camino del punto medio")
+    cuerpo = (
+        '\t(arc\n\t\t(start 15 10)\n\t\t(mid 10 15)\n\t\t(end 5 10)\n'
+        '\t\t(width 0.4)\n\t\t(layer "F.Cu")\n\t\t(net 1)\n\t)\n'
+        '\t(footprint "prueba:P"\n\t\t(layer "F.Cu")\n\t\t(at 10 4 0)\n'
+        '\t\t(property "Reference" "P" (at 0 0 0))\n'
+        '\t\t(pad "1" smd rect\n\t\t\t(at 0 0 0)\n\t\t\t(size 0.001 0.001)\n'
+        '\t\t\t(layers "F.Cu")\n\t\t\t(net 2 "B")\n\t\t)\n\t)'
+    )
+    d = distancia(placa(cuerpo), 'A', 'B')
+    comprueba("arco por arriba, punto abajo", d, 7.6102, 2e-3)
+    if d < 2.0:
+        print("      (ese valor es el del arco COMPLEMENTARIO: se ignoró el punto medio)")
+    if d == 0.0:
+        print("      (cero = el arco no se leyó: ¿'arc' sigue fuera de recoge()?)")
 
 
 def prueba_traslape_sintetico():
@@ -367,6 +417,7 @@ def main():
     prueba_pista_con_ancho()
     prueba_se_tocan()
     prueba_roundrect_esquina()
+    prueba_arco()
     prueba_traslape_sintetico()
 
     pcbs = sys.argv[1:]

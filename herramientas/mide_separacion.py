@@ -98,6 +98,48 @@ def gira(px, py, ang):
     return (px * math.cos(a) + py * math.sin(a), -px * math.sin(a) + py * math.cos(a))
 
 
+def polilinea_de_arco(a, m, b, paso_grados=4.0):
+    """Convierte un arco de KiCad (principio, MEDIO, fin) en una polilinea.
+
+    KiCad no guarda centro ni radio: guarda tres puntos. El centro es el
+    circuncentro de esos tres, y el MEDIO es el que decide por cual de los dos
+    caminos se va del principio al fin. Sin el, un arco de 30 grados y su
+    complemento de 330 serian el mismo dato.
+
+    Se aproxima por dentro y por fuera a la vez (los vertices caen SOBRE el
+    arco), asi que el error es de una flecha de paso/2: con 4 grados son
+    r*(1-cos(2 grados)) = 0.0006*r mm. En una pista de 10 mm de radio, 6 um.
+    Despreciable contra las separaciones que se miden aqui (decimas de mm).
+    """
+    (ax, ay), (mx, my), (bx, by) = a, m, b
+    d = 2.0 * (ax * (my - by) + mx * (by - ay) + bx * (ay - my))
+    if abs(d) < 1e-12:
+        # Los tres puntos en linea: no es arco, es recta. Pasa cuando KiCad
+        # guarda un arco degenerado; tratarlo como circulo daria radio infinito.
+        return [a, m, b]
+    a2 = ax * ax + ay * ay
+    m2 = mx * mx + my * my
+    b2 = bx * bx + by * by
+    cx = (a2 * (my - by) + m2 * (by - ay) + b2 * (ay - my)) / d
+    cy = (a2 * (bx - mx) + m2 * (ax - bx) + b2 * (mx - ax)) / d
+    r = math.hypot(ax - cx, ay - cy)
+
+    t0 = math.atan2(ay - cy, ax - cx)
+    tm = math.atan2(my - cy, mx - cx)
+    t1 = math.atan2(by - cy, bx - cx)
+    dosPi = 2.0 * math.pi
+    barrido = (t1 - t0) % dosPi          # suponiendo sentido positivo
+    hasta_medio = (tm - t0) % dosPi
+    if hasta_medio > barrido:            # el medio NO cae en ese camino: es el otro
+        barrido -= dosPi
+
+    n = max(2, int(math.ceil(abs(barrido) / math.radians(paso_grados))))
+    pts = [(cx + r * math.cos(t0 + barrido * i / n),
+            cy + r * math.sin(t0 + barrido * i / n)) for i in range(n + 1)]
+    pts[0], pts[-1] = a, b               # los extremos, exactos como los dio KiCad
+    return pts
+
+
 def forma_pad(pad, fx, fy, fang, num2nom):
     """Devuelve (poligono, [capas de cobre], red) de un pad."""
     tipo = pad[2] if len(pad) > 2 else ''
@@ -180,6 +222,23 @@ def recoge(raiz, num2nom=None):
         red = red_de(seg, num2nom)
         g = LineString([(num(a[1]), num(a[2])), (num(b[1]), num(b[2]))]).buffer(w / 2, 16)
         mete(capa, red, g)
+
+    # Pistas CURVAS. KiCad NO las guarda como (segment): las guarda como (arc),
+    # con principio, MEDIO y fin. Mientras esto no existio, un ruteo con curvas
+    # desaparecia de la medicion sin avisar: el 2026-12-03, en la version con
+    # curvas del IRS2186, la herramienta leia 83 pistas e ignoraba 31 arcos
+    # -- el 27% del cobre -- y aun asi reportaba "CUMPLE 0.601 mm".
+    for ar in hijos(raiz, 'arc'):
+        a, m, b = hijo(ar, 'start'), hijo(ar, 'mid'), hijo(ar, 'end')
+        if a is None or m is None or b is None:
+            continue
+        w = num(hijo(ar, 'width')[1])
+        capa = hijo(ar, 'layer')[1]
+        red = red_de(ar, num2nom)
+        pts = polilinea_de_arco((num(a[1]), num(a[2])),
+                                (num(m[1]), num(m[2])),
+                                (num(b[1]), num(b[2])))
+        mete(capa, red, LineString(pts).buffer(w / 2, 16))
 
     for via in hijos(raiz, 'via'):
         at = hijo(via, 'at'); d = num(hijo(via, 'size')[1])
