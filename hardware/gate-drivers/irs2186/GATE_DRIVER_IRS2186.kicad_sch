@@ -2120,6 +2120,16 @@
 		)
 		(uuid "0e2393af-6c12-47d4-96dd-9eeffedc2257")
 	)
+	(text "MOUSER\n81-GRJ32ER71E106KE1L "
+		(exclude_from_sim no)
+		(at 113.538 24.384 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "12d91237-54ba-463e-8792-701be62fa871")
+	)
 	(text "A · ENTRADA DESDE LA TARJETA DE CONTROL (J1)"
 		(exclude_from_sim no)
 		(at 13.97 13.97 0)
@@ -2153,6 +2163,16 @@
 		)
 		(uuid "2d785388-74de-48b8-b70f-0bffddb79914")
 	)
+	(text "MOUSER\nCM105X7R105K25AT "
+		(exclude_from_sim no)
+		(at 137.16 25.146 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "2e35bf61-fd14-46d7-92e9-f88c947c7727")
+	)
 	(text "Orden real del circuito: 15 V → D5 (ES1D) → R9 (2.2 Ω 1 W) → VB1.\nR9 limita el pico de recarga cuando VS cae a 0 V (y la corriente de recuperación de D5).\nC2 + C9 = 2 × 10 µF X7R 50 V: sostienen VB los 8.3 ms de la rama de 60 Hz\n(el X7R pierde capacidad con el voltaje DC: por eso dos).\nD6 zener 18 V, cátodo a VB1: protege VB–VS del IRS2186.\nD5 rápido: ES1D (200 V) limita el bus a ~120 V; ES1J (600 V) si se necesita más.\nLayout: C2, C9 y D6 pegados a los pines 8 y 6; 0.6 mm del dominio HV al resto."
 		(exclude_from_sim no)
 		(at 119.38 135.89 0)
@@ -2175,6 +2195,17 @@
 		)
 		(uuid "447a540f-8c09-477b-87b0-1f3201aca6ca")
 	)
+	(text "MOUSER\n771-ES1DJ "
+		(exclude_from_sim no)
+		(at 132.588 114.808 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "50733c6f-1ae8-4483-9684-bc7c9008d05a")
+	)
 	(text "B · ALIMENTACIÓN 15 V DEL DRIVER (VCC)"
 		(exclude_from_sim no)
 		(at 100.33 13.97 0)
@@ -2185,6 +2216,17 @@
 			(justify left top)
 		)
 		(uuid "56757620-fae7-491e-9729-03eb11653ec5")
+	)
+	(text "MOUSER\n581-12105C106MAT4A "
+		(exclude_from_sim no)
+		(at 181.102 125.984 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left)
+		)
+		(uuid "578df6da-050f-416b-9131-c57fa9413f52")
 	)
 	(text "F · REGLAS DE FIRMWARE Y COMPRAS"
 		(exclude_from_sim no)
@@ -2208,6 +2250,16 @@
 		)
 		(uuid "c2689254-d9d2-493a-9cce-a287768ed538")
 	)
+	(text "MOUSER\n279-CRG1206F1K0/10 "
+		(exclude_from_sim no)
+		(at 75.692 25.146 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "cc14f7dd-ff37-4826-a205-1392e1838abc")
+	)
 	(text "C1 10 µF + C4 1 µF X7R: pegados a los pines 5 (VCC) y 3 (COM).\nC3: electrolítico de respaldo de la línea de 15 V.\n15 V y no 12 V: más V_GS (menor R_DS(on)) y más margen\nsobre el UVLO del bootstrap en la rama de 60 Hz.\nVCC del IRS2186: 10–20 V. V_GS del MOSFET: ±20 V.\nPWR_FLAG: solo para el ERC (no va al PCB)."
 		(exclude_from_sim no)
 		(at 101.6 58.42 0)
@@ -2229,6 +2281,16 @@
 			(justify left top)
 		)
 		(uuid "e7a3c90b-8fe6-4cc8-910d-78e201b4997e")
+	)
+	(text "MOUSER\n652-CR2512-J/-2R2ELF "
+		(exclude_from_sim no)
+		(at 158.75 101.346 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+		(uuid "ee0cca1b-d90b-473d-bd6c-64d2ef7dac41")
 	)
 	(junction
 		(at 198.12 109.22)
@@ -3830,7 +3892,7 @@
 			)
 		)
 		(property "Value" "47–100µF 25V"
-			(at 152.4 41.91 0)
+			(at 158.242 43.942 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -3911,7 +3973,7 @@
 			)
 		)
 		(property "Value" "1µF 25V X7R"
-			(at 134.62 41.91 0)
+			(at 138.684 43.688 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -4387,7 +4449,7 @@
 			)
 		)
 		(property "Value" "10µF 25V X7R"
-			(at 116.84 41.91 0)
+			(at 121.412 43.942 90)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects

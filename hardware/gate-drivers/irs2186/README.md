@@ -5,7 +5,7 @@
 **Módulo:** gate driver de **medio puente H** (una rama: MOSFET alto + MOSFET bajo) con bootstrap. Es el **módulo principal de producción**: bajo costo y 500 ns de tiempo muerto
 **Intercambiable con:** UCC21520DW y TLP250 de trinchera (misma interfaz J1/J5, mismo firmware)
 **Versión del diseño:** **V.0.1.NOV.26.J.G** — la que va serigrafiada en la placa, junto a la leyenda del tiempo muerto. **Diseño de noviembre de 2026, montaje SMD.** Primera versión fabricable: se valida en banco antes de trabajarla a fondo
-**Estado:** ✅ **Verificado el 2026-12-02: DRC sin infracciones, 0 elementos no conectados y paridad esquema ↔ placa corrida.** Separación del dominio HV **medida en 0.600 mm por dos caminos independientes** (sección 10). **Listo para fabricar** (hacen falta **2 módulos**: J10 y J9); pendiente la validación en banco
+**Estado:** ✅ **Verificado el 2026-12-03: DRC sin infracciones, 0 elementos no conectados y paridad esquema ↔ placa corrida.** Separación del dominio HV **medida en 0.601 mm por fuera de KiCad**, cero traslapes entre redes y los **254 extremos de pista** (30 de ellas curvas) sobre cobre de su propia red (sección 10). **Listo para fabricar** (hacen falta **2 módulos**: J10 y J9); pendiente la validación en banco
 **KiCad:** archivos en formato **10.0** (`20260206` / `20260306`). **No se abren con KiCad 9**
 
 > 📌 **La versión no cambió en diciembre, y es a propósito.** El 2026-12-02 el proyecto se convirtió de KiCad 9 a 10 y se le agregaron la clase de red `HV`, el archivo de reglas y la separación de zona de 0.6 mm. **Nada de eso cambia el diseño: cambia el formato y agrega la verificación.** El montaje SMD, las huellas y el circuito son los de noviembre. Por eso la serigrafía dice NOV.26 y dice la verdad.
@@ -246,6 +246,7 @@ Los MOSFET en paralelo deben ser **del mismo número de parte** (idealmente del 
 | 2026-11-03 | P9 en J1-5 unido a GND; J5 sin pad 8 con "X"; J5-9 a GND (reservado) | Módulo declara 500 ns ✓ | Serigrafía "OPERACION DT IRS2186=500NS", thermal reliefs en J1, DRC, fabricar |
 | 2026-11-12 | Esquemático reordenado por bloques A–F con notas de diseño; J2 → **J1**, zener 1SMA5931B1 → **D6**, red D5-K → **VB1**; D5 con símbolo de diodo rápido (no Schottky); valores con voltaje y dieléctrico; J5-3 y J5-8 marcados sin conexión; PWR_FLAG en 15V y GND para el ERC; README corregido: R9 va **después** de D5 | Conexiones idénticas a la versión anterior (comparadas pin por pin). Referencias y nombre de red sincronizados en el PCB | En KiCad: Actualizar PCB desde esquemático (F8) para traer los valores nuevos, ERC y DRC |
 | 2026-12-02 | **Cambio de versión de KiCad: 9.0 → 10.0** (`20241229`/`20250114` → `20260206`/`20260306`). **El diseño no cambia:** se agregan la clase de red `HV` (VS1, VB1, HA_OUT, Net-(D5-K)), el archivo `GATE_DRIVER_IRS2186.kicad_dru` con la regla de 0.6 mm entre el dominio HV y el resto, y la separación de zona sube de 0.5 a 0.6 mm | **DRC: 0 infracciones, 0 no conectados.** **Paridad esquema ↔ placa corrida por primera vez:** 1 aviso, el pin 8 de J5, que es la llave mecánica a propósito. Antes de la regla había **4 parejas por debajo de los 0.6 mm**, las dos peores en 0.500; al rellenar con la regla puesta subieron a **0.600**. Medido con `herramientas/mide_separacion.py`, por fuera de KiCad. Lazo de compuerta intacto en 0.250 mm | Excluir con comentario el pin 8 de J5 y el aviso de huella de D5; fabricar (**2 módulos**: J10 y J9) y validar en banco |
+| 2026-12-03 | **Reruteo con pistas curvas** (KiCad 10 lo permite desde el menú): 82 pistas rectas + **30 arcos**. `15V` se asignó a la clase `HV` y **se quitó el mismo día**: no pertenece al dominio flotante y su presencia eximía de la regla a `VS1↔15V` y `VB1↔15V`. La clase queda con los **cuatro** de la frontera. Separación de zona de 15V en 0.6 mm; `zonas.min_clearance` por omisión 0.25 → 0.5 | **DRC sin infracciones.** Medido por fuera: dominio HV **0.601 mm** (pad U1.6 contra la zona de 15V: el rellenador obedeciendo su 0.6), **cero traslapes** entre redes, **254/254** extremos sobre cobre propio. **Lazo de compuerta: 1.56–3.02 nH contra 2.23–7.35 nH del ruteo a 45°** — mejoró del 30 % al 60 %, porque el recorrido paralelo bajó de 9.2–30.3 mm a 3.3–6.4 mm | Se corrigió un juicio equivocado: se había dicho que las curvas costaban el lazo, razonando con la separación y sin medir el largo. Fabricar y validar en banco |
 | 2026-12-02 | **Corrección de esta misma bitácora.** El renglón anterior decía «montaje pasado a SMD» con fecha de diciembre | **Falso: el SMD ya estaba en los archivos de noviembre** — 10 piezas SMD y 3 de agujero pasado, idénticas en los dos archivos, con la misma huella en R9. En diciembre sólo se cambió la versión de KiCad y se agregó la verificación. **La serigrafía `V.0.1.NOV.26.J.G` es correcta y se queda** | — |
 | | | | |
 
@@ -280,23 +281,45 @@ Los MOSFET en paralelo deben ser **del mismo número de parte** (idealmente del 
 
 Y la clase **`HV`** en *Configuración de la placa → Clases de red*, con **`VS1`, `VB1`, `HA_OUT` y `Net-(D5-K)`** asignadas por patrón.
 
-> ⚠️ **La clase `HV` lleva separación de 0.2 mm, igual que `Default`.** Los 0.6 los impone **sólo** la regla, que distingue "HV contra no-HV". Si se le pusieran 0.6 a la clase, aplicaría **también entre redes HV** y marcaría el lazo de compuerta —VS1 contra HA_OUT, a 0.25 mm **a propósito**— como violación. El criterio es de **aislamiento entre dominios**, no de separación interna.
+> ⚠️ **La clase `HV` lleva separación de 0.2 mm, igual que `Default`.** Los 0.6 los impone **sólo** la regla, que distingue "HV contra no-HV". Si se le pusieran 0.6 a la clase, aplicaría **también entre redes HV** y marcaría el lazo de compuerta —VS1 contra HA_OUT— como violación. El criterio es de **aislamiento entre dominios**, no de separación interna.
+
+> 🛑 **Y en la clase van los CUATRO de la frontera, ni uno más.** `15V` estuvo asignado a `HV` un rato el 2026-12-03 y **se quitó**, porque no pertenece al dominio flotante: `C3` y `C4` van 15V→GND, `U1.5` (VCC) trabaja contra `U1.3` (COM = GND), y el ánodo de `D5` es 15V. **D5 es la frontera; 15V está del lado de tierra.** Con `15V` dentro de la clase, la condición `(A.NetClass == 'HV') && (B.NetClass != 'HV')` **exime** a los pares `VS1↔15V` y `VB1↔15V` — justo los que la regla existe para vigilar. Lo mismo valdría para `LA_OUT`, que es la salida del lado bajo referida a COM. **Meter una red a la clase para que deje de salir en el reporte es ajustar el termómetro.**
 
 ### La medición, hecha por fuera de KiCad
 
-Con [`herramientas/mide_separacion.py`](../../../herramientas/mide_separacion.py), que mide cobre contra cobre sobre el `.kicad_pcb` —pads con su forma y giro, pistas con su ancho, vías y los polígonos rellenos de las zonas:
+Con [`herramientas/mide_separacion.py`](../../../herramientas/mide_separacion.py), que mide cobre contra cobre sobre el `.kicad_pcb` —pads con su forma y giro, pistas **rectas y curvas** con su ancho, vías y los polígonos rellenos de las zonas:
 
 | Pareja | Separación |
 | --- | --- |
-| VS1 ↔ 15V | **0.600 mm** |
-| VB1 ↔ LA_OUT | **0.600 mm** |
-| VS1 ↔ LA_OUT | **0.600 mm** |
-| HA_OUT ↔ LA_OUT | 0.625 mm |
+| VS1 ↔ 15V | **0.601 mm** |
+| Net-(D5-K) ↔ 15V | 0.820 mm |
+| VS1 ↔ J5-3 (sin conexión) | 0.840 mm |
+| HA_OUT ↔ LA_OUT | 0.865 mm |
+| VB1 ↔ LA_OUT | 0.865 mm |
 | (B.Cu, lo más justo de la otra cara) | 0.840 mm |
 
-**Peor del dominio HV: 0.600 mm. Cumple.**
+**Peor del dominio HV: 0.601 mm. Cumple.**
 
-Y la otra cara de la moneda, que importa igual: el **lazo de compuerta sigue en 0.250 mm** (VS1 ↔ HA_OUT, F.Cu). Entre esas dos no hay voltaje de bus sino los ~15 V de VB−VS, y el lazo conviene apretado para que la inductancia del flanco sea baja. **Apretar el aislamiento no aflojó el lazo.**
+> 📌 **Ese 0.601 no es un pelo de suerte.** Fuimos a ver qué cobre lo produce: es el **pad U1.6 (VS1) contra la ZONA de 15V**, cuya separación propia está en **0.6 mm**. O sea que el número es **el rellenador obedeciendo su objetivo**, y el 0.0005 restante es redondeo de polígono. Se reproduce idéntico en cada relleno. No es una pista ruteada a mano que quedó rozando.
+
+### El lazo de compuerta: lo que la separación sola no dice
+
+El lazo del lado alto son **HA_OUT y VS1**: la salida y su retorno flotante. Entre esas dos no hay voltaje de bus sino los ~15 V de VB−VS, y el lazo conviene **de poca inductancia**.
+
+**La separación sola no basta para juzgarlo.** La inductancia de un par de conductores paralelos es `L' = (μ₀/π)·ln(d/w)` **por unidad de largo**, con *d* de centro a centro y *w* el ancho: depende de qué tan separados van **y de cuánto corren juntos**. Medido en las dos versiones del ruteo:
+
+| Ruteo | Separación | Largo en paralelo | **L del tramo** |
+| --- | --- | --- | --- |
+| A 45°, noviembre | 0.250 mm | 9.2 – 30.3 mm | **2.23 – 7.35 nH** |
+| Con curvas, 2026-12-03 | 0.670 mm | 3.3 – 6.4 mm | **1.56 – 3.02 nH** |
+
+*(El largo en paralelo se mide con una banda de 0.10 / 0.15 / 0.30 / 0.50 mm alrededor del contacto; se reportan los extremos para que se vea que la conclusión no depende de la banda.)*
+
+**El ruteo con curvas tiene MENOS inductancia de lazo, entre 30 % y 60 % menos**, aunque los conductores vayan más separados: acortó el recorrido paralelo a poco más de un tercio, y el largo gana. En volts, con 4 A en 20 ns: **0.33 V** contra **0.45 V**.
+
+> ⚠️ **Esto corrigió un juicio equivocado.** El 2026-12-03 se dijo que las curvas "costaban el lazo de compuerta" y "casi triplicaban su área", razonando con la separación y **sin medir el largo**. Está mal: con el largo incluido, el lazo **mejoró**. Para juzgar un lazo hay que medir `ln(d/w) × largo`, no la separación.
+>
+> Lo que **no** cambia es que las curvas en sí no dan nada eléctricamente a esta placa (sección 5): el flanco más rápido abarca ~75 cm de pista contra una esquina de 0.3 mm. La mejora vino de **acortar el camino** al redibujar, no de que fuera curvo.
 
 > 📌 **Por qué el DRC no reporta nada y aun así el criterio se cumple.** La separación de zona del proyecto subió de 0.5 a **0.6 mm**: al rellenar, las zonas **retroceden solas** y la violación deja de existir en vez de reportarse. La regla trabaja **previniendo**. Eso hace que el cero del DRC sea indistinguible de "la regla no está aplicando" — por eso la medición externa no es adorno: **es lo único que separa las dos lecturas.**
 
