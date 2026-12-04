@@ -3,7 +3,8 @@
 - **Proyecto:** Puente H — prototipo SPWM "Isla del Sol" (inversor 48 V → 127 V / 60 Hz, 1000 W; modo cargador 1 kVA)
 - **Módulo:** sensor de corriente del **bus DC**, **bidireccional** (descarga e inyección/carga), con **dos ventanas por hardware**: disparo duro y límite de corriente, más **detección de presencia fail-safe** (SENSOR_OK)
 - **Versión:** **V0.2** (serigrafía: `V.0.2/8-NOV-26.J.G`) · **Fecha:** 2026-11-08
-- **Estado:** esquemático y layout V0.2 terminados, ERC/DRC sin errores. Pendiente: fabricación y validación en banco
+- **Estado:** ✅ **Verificado el 2026-12-03** — ERC/DRC sin errores **y cobre medido aparte**: cero traslapes entre redes, 0.500 mm entre SENSOR_OK y el plano GND, mínimo de la placa 0.200 mm (5V ↔ FAULT, igual a la clase por defecto). Pendiente: fabricación y validación en banco
+- **Archivos de KiCad:** migrados a **KiCad 10** (`version 20260206`) el 2026-12-03. Ninguna regla cambió: separación 0.2 mm, `min_clearance` 0.0, las mismas 2 exclusiones. **El diseño sigue siendo el de noviembre; la versión de serigrafía no cambia.**
 - **Compatible con:** ATmega328P, ATmega4809, STM32, ESP32 y otros MCU de 3.3 V o 5 V, sin cambiar piezas
 - **Decisiones que implementa:** [DC-014](../../../docs/decisiones_criticas.md#dc-014-corte-del-pwm-por-hardware-con-lógica-fail-safe-sensor_ok-y-doble-candado) (SENSOR_OK fail-safe) · [DC-016](../../../docs/decisiones_criticas.md#dc-016-corto-circuito-en-ac-niveles-de-protección-arranque-de-motores-arco-transferencia-y-reintentos) (niveles 0 y 1: disparo y límite)
 - **Archivos de KiCad (V0.2):** `SENSOR_DC_INA_COMPARADOR_V2.kicad_pro` / `.kicad_sch` / `.kicad_pcb`, con la huella `SSA2512_Littelfuse_Kelvin.kicad_mod` y el modelo `SSA2512_Littelfuse.step`. La V0.1 queda en el historial de Git.
@@ -391,6 +392,24 @@ Las capturas de KiCad tomadas durante la revisión del 2026-11-08, en orden. Se 
 
 > **Para que las imágenes se vean**, la carpeta `img/` debe estar junto a este README (en GitHub: `hardware/sensores/sensor-dc-ina-comparador/img/`). Para leerlo sin GitHub o imprimirlo: `sensor_dc_v02.pdf`, con todas las imágenes incluidas.
 
+### 8.2 El relleno viejo: cómo un DRC limpio escondió un corto en SENSOR_OK
+
+🛑 **Esto le pasó a esta placa. Si usted usa KiCad, le puede pasar igual.**
+
+El 2026-12-03, midiendo el cobre con una herramienta aparte ([`herramientas/mide_separacion.py`](../../../herramientas/mide_separacion.py)), salió que el **plano de GND se montaba encima de la pista de SENSOR_OK** en (120.96, 46.06) de la cara B: **0.426 × 0.300 mm**, el **ancho completo** de la pista. La pista sale del pad **Q1.1 (colector)**; el emisor de Q1 va a GND.
+
+En cobre, eso es exactamente la falla que esta misma página describe en §4.2 como **la única de una sola pieza que anula el disparo duro sin que se note**: *Q1 en corto colector–emisor*. SENSOR_OK amarrado a GND dice "estoy bien" para siempre, Q_EN nunca suelta EN_HW, y el corte de DC-014 queda muerto sin que nada lo delate.
+
+**Por qué el DRC no lo vio.** El relleno guardado en el archivo respetaba el resto de esa misma pista con **0.500 mm exactos** —el tramo diagonal y el pad Q1.1— e ignoraba sólo el tramo de en medio. Un relleno no obedece a medias: ese tramo **se dibujó después del último relleno de zonas**, y el archivo se guardó con el relleno viejo adentro. En el diálogo del DRC de KiCad viene palomeado **"Rellenar todas las zonas antes del DRC"**, así que el DRC rellenó en memoria, vio una placa limpia y reportó limpio. **El DRC comprobó algo distinto de lo que se iba a fabricar.**
+
+**Cómo se arregló.** Abrir, **B** para rellenar, **guardar**. Comprobado: 164 pistas idénticas, 4 vías idénticas, **cero cobre movido**; lo único que cambió fueron los vértices del relleno (1993 → 1963). Medido de nuevo: **cero traslapes**, SENSOR_OK a GND **0.500 mm** en las dos caras.
+
+**La regla que queda, para cualquier placa de este proyecto:**
+
+1. **Antes de generar Gerbers: B, guardar, y después exportar.** Lo que se fabrica es el relleno guardado, no el que el DRC calcula para sí mismo.
+2. Un **DRC limpio sobre un archivo sin rellenar no prueba nada** de la placa que va a salir.
+3. La comprobación barata e independiente es buscar **traslapes**: cobre de una red encima de otra. En las nueve placas del repositorio, sólo ésta tenía uno, y era el peor posible.
+
 ---
 
 ## 9. Lista de materiales
@@ -462,6 +481,9 @@ Las capturas de KiCad tomadas durante la revisión del 2026-11-08, en orden. Se 
 | 2026-11-08 | Revisión antes de fabricar: U4A con entradas invertidas, Q1 faltante, C14 en "6V" | Corregidos. ERC/DRC sin errores | Fabricar V0.2 |
 | 2026-11-08 | Resistencias y capacitores a THT; serigrafía V.0.2/8-NOV-26.J.G | Listo para Gerbers | Validación en banco (sección 10) |
 | 2026-11-08 | Archivos de KiCad V0.2 en el repositorio; verificación de redes en la PCB: U3 (1/7 FAULT, 3 V_ALTO, 6 V_BAJO), U4 (1/7 I_LIM, 3 V_LIM_ALTO, 6 V_LIM_BAJO), Q1 (1 SENSOR_OK, 2 FAULT, 3 GND), J2 (1 I_OUT · 3 SENSOR_OK · 5 I_LIM), C14 en 5V | Coinciden con el diseño | Fabricar |
+| 2026-12-03 | 🛑 **Corto encontrado:** midiendo el cobre con `mide_separacion.py`, el plano GND se montaba sobre SENSOR_OK (0.426 × 0.300 mm, ancho completo, en 120.96/46.06 de B.Cu). Equivale a Q1 en corto C–E: el disparo duro de DC-014 quedaba muerto sin avisar. Causa: **relleno de zonas viejo guardado en el archivo**; el DRC rellena en memoria antes de correr y reportó limpio | **Arreglado el mismo día**: B + guardar. 164 pistas y 4 vías idénticas, cero cobre movido; sólo cambió el relleno (1993 → 1963 vértices) | Ver §8.2: rellenar y guardar **antes** de exportar Gerbers |
+| 2026-12-03 | Remedición completa del archivo corregido: traslapes entre redes, SENSOR_OK ↔ GND por capa, mínimo cobre-cobre de la placa, e invariante de conectividad (cada extremo de pista sobre cobre de su red) | ✅ Cero traslapes · 0.500 mm SENSOR_OK ↔ GND en las dos caras · mínimo 0.200 mm (5V ↔ FAULT) · 328/328 extremos | Fabricar |
+| 2026-12-03 | Archivos migrados a **KiCad 10** (`version 20260206`). Ninguna regla cambió: separación 0.2 mm, `min_clearance` 0.0, las mismas 2 exclusiones | El diseño sigue siendo el de noviembre; **la serigrafía `V.0.2/8-NOV-26.J.G` no cambia** | — |
 
 ---
 
