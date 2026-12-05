@@ -12,7 +12,19 @@
 #include "config_portadora.h"
 #include "spwm.h"
 
-static volatile uint8_t tx[ENLACE_LARGO_ESTADO];      // foto que se envía
+// Doble búfer de la foto. El CRÍTICO es esclavo (DC-027), así que la foto la
+// lee la interrupción de I2C en cualquier momento. Con un solo búfer había que
+// copiar los 16 bytes con las interrupciones apagadas para que la interrupción
+// no viera media foto: 212 ciclos, el bloqueo más largo de todo el sistema,
+// 26 veces el margen del ISR de la SPWM y 32 % del periodo de la portadora.
+//
+// Con dos búferes no hace falta apagar nada: se llena el que la interrupción
+// NO está usando y al final se cambia 'txActivo'. Ese índice es un uint8_t, y
+// su escritura es UNA sola instrucción de AVR, así que la interrupción lo ve
+// con el valor viejo o con el nuevo, nunca a medias. Sección crítica: 0 ciclos.
+static volatile uint8_t txA[ENLACE_LARGO_ESTADO];     // foto que se envía (A)
+static volatile uint8_t txB[ENLACE_LARGO_ESTADO];     // foto que se envía (B)
+static volatile uint8_t txActivo = 0;                 // 0 = txA, 1 = txB
 static volatile uint8_t rx[ENLACE_LARGO_COMANDO];     // último comando recibido
 static volatile bool    hayComando = false;
 static uint8_t  secuencia = 0, eco = 0;
@@ -23,7 +35,16 @@ static bool     hayPerfil = false;
 static uint8_t  perfilPedido = 0;
 
 // ---- Interrupciones de I2C: sólo copian ----
-static void alPedir() { Wire.write((const uint8_t *)tx, ENLACE_LARGO_ESTADO); }
+static void alPedir() {
+  // Se lee el índice UNA vez y de ahí no se suelta: si enlace_atender() lo
+  // cambia a media interrupción, esta foto sale completa con el búfer viejo.
+  // Wire.write() copia los 16 bytes al búfer del TWI aquí mismo (unos pocos
+  // microsegundos), no durante la transferencia, así que la ventana en la que
+  // la interrupción toca nuestro búfer es minúscula contra los 50 ms entre
+  // fotos: el escritor nunca vuelve a ese búfer antes de 100 ms.
+  const uint8_t a = txActivo;
+  Wire.write((const uint8_t *)(a ? txB : txA), ENLACE_LARGO_ESTADO);
+}
 static void alRecibir(int n) {
   uint8_t i = 0;
   while (Wire.available()) {
@@ -85,9 +106,12 @@ void enlace_atender(uint8_t estadoP9, uint16_t adcP9, bool detenidoPorP9, uint16
   f[12] = bateriaDv & 0xFF;  f[13] = bateriaDv >> 8;   // protocolo v2
   f[14] = estadoBateria;                       // protocolo v2: EstadoBateria
   f[15] = enlace_crc8(f, 15);
-  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {          // la interrupción nunca ve media foto
-    for (uint8_t i = 0; i < ENLACE_LARGO_ESTADO; i++) tx[i] = f[i];
-  }
+  // La entrega, SIN apagar interrupciones: se escribe el búfer que la
+  // interrupción no está leyendo, y hasta el final se cambia el índice.
+  const uint8_t destino = txActivo ^ 1;
+  volatile uint8_t *d = destino ? txB : txA;
+  for (uint8_t i = 0; i < ENLACE_LARGO_ESTADO; i++) d[i] = f[i];
+  txActivo = destino;                          // un solo store: la foto cambia aquí
 }
 
 uint16_t enlace_comandos_ok()    { return ok; }
