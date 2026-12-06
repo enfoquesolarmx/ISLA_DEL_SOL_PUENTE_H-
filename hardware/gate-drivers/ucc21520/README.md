@@ -57,6 +57,8 @@ Los umbrales de entrada del UCC21520 son de 1.6–2.0 V para el "1" y de 0.8–1
 
 ![Esquemático del módulo UCC21520 por bloques](img/ucc21520_esquematico.png)
 
+> ⚠️ **Esta imagen es del 2026-11-30 y no se actualizó** con el `.kicad_sch` del 2026-12-06. El esquemático vigente es el archivo; la imagen se repone exportándola desde KiCad.
+
 *Esquemático por bloques (KiCad 9, hoja A3): **A** entrada J4 con filtro y pull-down · **B** lado de entrada (VCCI, DIS y tiempo muerto) · **C** UCC21520DW · **E** canal B, lado bajo · **F** bootstrap del canal A · **G** salida J2. Cada bloque lleva su nota de diseño.*
 
 | Bloque | Componentes | Notas |
@@ -114,7 +116,7 @@ Con la versión A, si el bootstrap se cae, el MOSFET alto seguiría encendido co
 
 ![Módulo UCC21520 en el editor de PCB](img/ucc21520_editor_pcb.png)
 
-*Vista del editor con las dos capas. Arriba, la bornera J4 con las resistencias de entrada y la serigrafía "DT-500NS"; en el centro, el UCC21520 con su barrera de aislamiento; a la izquierda, el bootstrap (ES1J, 2.2 Ω, 2 × 10 µF); abajo, el header J2.*
+*Vista del editor con las dos capas, **reruteo del 2026-12-06 con pistas curvas**. Arriba, la bornera J4 con las resistencias de entrada y la serigrafía "DT-500NS"; en el centro, el UCC21520 —**ya sin la ranura bajo el chip**, ver §6.2—; a la izquierda, el bootstrap (ES1J, 2.2 Ω, 2 × 10 µF); abajo, el header J2.*
 
 - Placa de **28.2 × 46.0 mm**, 2 capas. **123 pistas rectas + 20 arcos** (reruteo con curvas del 2026-12-06).
 - Verificación (2026-11-12): conectividad completa, separaciones de cobre con más de 1 mm sobre el mínimo, los 19 componentes del PCB enlazados con el esquemático.
