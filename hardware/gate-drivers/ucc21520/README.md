@@ -4,8 +4,8 @@
 **Módulo:** gate driver de **medio puente H** (una rama: MOSFET alto + MOSFET bajo) con el driver aislado de dos canales **TI UCC21520DW** (UVLO de 8 V) y bootstrap para el lado alto
 **Intercambiable con:** IRS2186, TLP250 e IR2110 de trinchera (misma interfaz J4/J2, mismo firmware)
 **Tiempo muerto declarado por P9:** **500 ns** (P9 a GND)
-**Estado:** esquemático (por bloques A–G) y PCB subidos y verificados contra este README: conectividad completa, esquemático = PCB. Pendiente: DRC en KiCad, fabricación y validación en banco
-**Fecha:** 2026-11-05 · **Revisión:** 2026-11-12 (R3 = 49.9 kΩ, UCC21520DW, esquemático por bloques)
+**Estado:** ✅ **Medido el 2026-12-06** por fuera de KiCad: dominio flotante contra el resto **0.600 mm**, **cero traslapes** entre redes, **306/306** extremos de pista sobre cobre de su propia red (20 de ellas curvas). 🛑 **Con dos cosas pendientes de su decisión, en §6.** Pendiente además: fabricación y validación en banco
+**Fecha:** 2026-11-05 · **Revisiones:** 2026-11-12 (R3 = 49.9 kΩ, UCC21520DW, esquemático por bloques) · **2026-12-06 (reruteo con pistas curvas; se quitó la ranura de aislamiento)**
 **Documentos relacionados:** [`docs/identificacion_dt_pin9.md`](../../../docs/identificacion_dt_pin9.md), [módulo IRS2186](../irs2186/README.md)
 
 | Cara de componentes | Cara de soldadura |
@@ -116,8 +116,52 @@ Con la versión A, si el bootstrap se cae, el MOSFET alto seguiría encendido co
 
 *Vista del editor con las dos capas. Arriba, la bornera J4 con las resistencias de entrada y la serigrafía "DT-500NS"; en el centro, el UCC21520 con su barrera de aislamiento; a la izquierda, el bootstrap (ES1J, 2.2 Ω, 2 × 10 µF); abajo, el header J2.*
 
-- Placa de **28.2 × 46.0 mm**, 2 capas, con una **ranura de 1.0 × 11.4 mm** bajo el chip que separa el lado de entrada del de salida.
+- Placa de **28.2 × 46.0 mm**, 2 capas. **123 pistas rectas + 20 arcos** (reruteo con curvas del 2026-12-06).
 - Verificación (2026-11-12): conectividad completa, separaciones de cobre con más de 1 mm sobre el mínimo, los 19 componentes del PCB enlazados con el esquemático.
+
+### 6.1 Medición del 2026-12-06, hecha por fuera de KiCad
+
+Con [`herramientas/mide_separacion.py`](../../../herramientas/mide_separacion.py) y [`busca_traslapes.py`](../../../herramientas/busca_traslapes.py):
+
+| Qué | Resultado |
+| --- | --- |
+| Dominio flotante (`VS1`, `HA_OUT`, `VDA`) contra todo lo demás | **0.600 mm** F.Cu · 0.840 mm B.Cu |
+| Traslapes entre redes | ✅ **0** |
+| Extremos de pista sobre cobre de su propia red | ✅ **306/306** (20 curvas) |
+
+**La clase de red está bien puesta.** Los patrones son exactamente `VDA`, `VS1`, `HA_OUT`: el canal A completo y nada más. El canal B (`VSSB` = GND_K, `OUTB` = LA_OUT, `VDDB` = 15V) está referido a tierra y **no debe entrar en la clase** — meterlo eximiría de la regla justo a los pares que la regla existe para vigilar.
+
+### 6.2 🛑 Se quitó la ranura de aislamiento, y hay que decidirlo a sabiendas
+
+Hasta el 2026-11-12 esta placa tenía una **ranura de 1.00 × 11.40 mm** fresada bajo el chip, que separaba físicamente el lado de entrada del de salida. **En el reruteo del 2026-12-06 ya no está**, y el plano de GND ocupó su lugar: **36 mm² en F.Cu y 42 mm² en B.Cu** por debajo del encapsulado.
+
+| | 2026-11-12 | 2026-12-06 |
+| --- | --- | --- |
+| Elementos en `Edge.Cuts` | 9 | 8 |
+| De ellos, internos | **1 — la ranura** | **0** |
+
+**Qué significa, con honestidad:**
+
+- **No es un defecto de seguridad a 48 V.** El aislamiento galvánico de este módulo **ya estaba puenteado por diseño**: `D1` (ES1J) conecta `15V` con `VDA` para el bootstrap, así que los 5.7 kV del UCC21520 nunca estuvieron disponibles en este circuito. La ranura no daba aislamiento galvánico; daba **distancia de fuga superficial**.
+- **A 48 V esa distancia sobraba.** Los 0.600 mm medidos están muy por encima de lo que pide IPC-2221 para 31–50 V.
+- **Lo que sí se pierde** es margen contra contaminación y seguimiento superficial entre un nodo que conmuta 0 ↔ 48 V y tierra, y **la posibilidad de reusar este módulo a mayor voltaje de bus** sin rehacer el layout.
+
+**Decisión pendiente:** si la ranura se quitó a propósito, este apartado queda como está y la documentación ya concuerda con la placa. Si se perdió al redibujar, hay que reponerla antes de fabricar. **No la repongo yo: es cobre y contorno.**
+
+### 6.3 🛑 Dos textos de serigrafía que no concuerdan con el archivo
+
+| Serigrafía | Dice | El archivo dice |
+| --- | --- | --- |
+| Sobre el chip | **`UCC21520ADWR`** | El campo *Value* dice `UCC21520DW (UVLO 8 V)` |
+| Pin de alimentación de J2 | **`12V`** | La red de ese pin es **`15V`** |
+
+**El primero contradice a la §5 de este mismo README.** La §5 explica con números por qué va la versión **sin** la A (UVLO de 8 V) y rechaza la A (UVLO de 5 V), porque con la A el MOSFET alto se quedaría a medio encender a ~5.5 V si el bootstrap se cae. **Un trinchero que lea la serigrafía va a pedir justamente la pieza que la §5 descarta.** El campo *Value* está correcto; la serigrafía es la que se salió.
+
+**El segundo** le dice al que arma que alimente con **12 V** un módulo cuyo riel es de **15 V** en todo el proyecto (DC-008, el monitor del riel de 15 V del AUX). Con la caída de `D1`, 12 V dejarían `VDA` en ~11.2 V: por encima del UVLO de 8 V, pero con la compuerta más débil de lo previsto.
+
+> ⚠️ **El `12V` ya se corrigió a `15V`** en la PC de banco el mismo 2026-12-06, pero **el archivo de este commit es el de las 13:47 y todavía dice `12V`**. Esta tabla describe el archivo que está aquí, no la pantalla de KiCad. Se actualiza cuando llegue el `.kicad_pcb` corregido.
+
+**Los dos son serigrafía: no los cambio yo.**
 
 ## 7. Prueba rápida en banco (sin MOSFET)
 
@@ -154,6 +198,7 @@ Con la versión A, si el bootstrap se cae, el MOSFET alto seguiría encendido co
 | --- | --- | --- |
 | 2026-11-05 | Esquemático y layout dibujados; borrador del README | R3 = 5 kΩ marcado para corregir |
 | 2026-11-12 | **R3 = 49.9 kΩ 1 %** (500 ns en hardware, respaldo del firmware); **U1 = UCC21520DW** (UVLO 8 V); valores con dieléctrico y voltaje (C4 1 nF C0G); esquemático reordenado por bloques; zener → **Z1**; D1 con símbolo de diodo rápido (no Schottky); red `15V/15V-P11` → **15V**; entradas filtradas **INA_F / INB_F**; J2-3 y J2-8 sin conexión; PWR_FLAG para el ERC. Archivos de KiCad subidos | Esquemático = PCB (19/19), conectividad completa |
+| 2026-12-06 | **Reruteo con pistas curvas** (123 rectas + 20 arcos) y **se quitó la ranura de aislamiento** de 1.00 × 11.40 mm bajo el chip; el plano de GND ocupó su lugar (36 mm² F.Cu, 42 mm² B.Cu) | Medido por fuera: dominio flotante **0.600 mm**, **cero traslapes**, **306/306** extremos sobre cobre propio. Clase de red correcta (`VDA`, `VS1`, `HA_OUT`) | 🛑 Decidir si la ranura se repone antes de fabricar (§6.2) y corregir dos textos de serigrafía (§6.3) |
 
 ## 11. Referencias
 
