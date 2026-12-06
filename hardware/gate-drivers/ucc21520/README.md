@@ -131,7 +131,7 @@ Con [`herramientas/mide_separacion.py`](../../../herramientas/mide_separacion.py
 
 **La clase de red está bien puesta.** Los patrones son exactamente `VDA`, `VS1`, `HA_OUT`: el canal A completo y nada más. El canal B (`VSSB` = GND_K, `OUTB` = LA_OUT, `VDDB` = 15V) está referido a tierra y **no debe entrar en la clase** — meterlo eximiría de la regla justo a los pares que la regla existe para vigilar.
 
-### 6.2 🛑 Se quitó la ranura de aislamiento, y hay que decidirlo a sabiendas
+### 6.2 Se quitó la ranura de aislamiento — decisión tomada el 2026-12-06
 
 Hasta el 2026-11-12 esta placa tenía una **ranura de 1.00 × 11.40 mm** fresada bajo el chip, que separaba físicamente el lado de entrada del de salida. **En el reruteo del 2026-12-06 ya no está**, y el plano de GND ocupó su lugar: **36 mm² en F.Cu y 42 mm² en B.Cu** por debajo del encapsulado.
 
@@ -146,22 +146,24 @@ Hasta el 2026-11-12 esta placa tenía una **ranura de 1.00 × 11.40 mm** fresada
 - **A 48 V esa distancia sobraba.** Los 0.600 mm medidos están muy por encima de lo que pide IPC-2221 para 31–50 V.
 - **Lo que sí se pierde** es margen contra contaminación y seguimiento superficial entre un nodo que conmuta 0 ↔ 48 V y tierra, y **la posibilidad de reusar este módulo a mayor voltaje de bus** sin rehacer el layout.
 
-**Decisión pendiente:** si la ranura se quitó a propósito, este apartado queda como está y la documentación ya concuerda con la placa. Si se perdió al redibujar, hay que reponerla antes de fabricar. **No la repongo yo: es cobre y contorno.**
+> ✅ **Decidido el 2026-12-06: la ranura se queda fuera.** No se perdió al redibujar; se quitó a sabiendas, con la medición de arriba sobre la mesa.
+>
+> **Lo que eso cierra:** este módulo queda atado a un bus de **48 V**. Reusarlo a mayor voltaje pediría reponer la ranura y rehacer el ruteo de esa zona — no es un ajuste, es otro layout. Queda escrito aquí para que dentro de un año nadie lo suponga disponible.
 
-### 6.3 🛑 Dos textos de serigrafía que no concuerdan con el archivo
+### 6.3 🛑 La serigrafía del chip contradice a la §5
 
 | Serigrafía | Dice | El archivo dice |
 | --- | --- | --- |
 | Sobre el chip | **`UCC21520ADWR`** | El campo *Value* dice `UCC21520DW (UVLO 8 V)` |
-| Pin de alimentación de J2 | **`12V`** | La red de ese pin es **`15V`** |
+| ~~Pin de alimentación de J2~~ | ~~`12V`~~ → ✅ **`15V`** | Corregido el 2026-12-06 |
 
-**El primero contradice a la §5 de este mismo README.** La §5 explica con números por qué va la versión **sin** la A (UVLO de 8 V) y rechaza la A (UVLO de 5 V), porque con la A el MOSFET alto se quedaría a medio encender a ~5.5 V si el bootstrap se cae. **Un trinchero que lea la serigrafía va a pedir justamente la pieza que la §5 descarta.** El campo *Value* está correcto; la serigrafía es la que se salió.
+**Contradice a la §5 de este mismo README.** La §5 explica con números por qué va la versión **sin** la A (UVLO de 8 V) y rechaza la A (UVLO de 5 V), porque con la A el MOSFET alto se quedaría a medio encender a ~5.5 V si el bootstrap se cae. **Un trinchero que lea la serigrafía va a pedir justamente la pieza que la §5 descarta.** El campo *Value* está correcto; la serigrafía es la que se salió.
 
-**El segundo** le dice al que arma que alimente con **12 V** un módulo cuyo riel es de **15 V** en todo el proyecto (DC-008, el monitor del riel de 15 V del AUX). Con la caída de `D1`, 12 V dejarían `VDA` en ~11.2 V: por encima del UVLO de 8 V, pero con la compuerta más débil de lo previsto.
+**El `12V` ya quedó.** Decía 12 V en un módulo cuyo riel es de 15 V en todo el proyecto (DC-008, el monitor del riel de 15 V del AUX); con la caída de `D1`, 12 V habrían dejado `VDA` en ~11.2 V: por encima del UVLO de 8 V, pero con la compuerta más débil de lo previsto. Corregido el 2026-12-06, comprobado contra el archivo: de los **31 textos de serigrafía, cambió exactamente uno** y nada más se movió.
 
-> ⚠️ **El `12V` ya se corrigió a `15V`** en la PC de banco el mismo 2026-12-06, pero **el archivo de este commit es el de las 13:47 y todavía dice `12V`**. Esta tabla describe el archivo que está aquí, no la pantalla de KiCad. Se actualiza cuando llegue el `.kicad_pcb` corregido.
+*Detalle menor del texto nuevo:* quedó como `15V\n`, con un salto de línea al final. KiCad lo trata como un texto de dos renglones con el segundo vacío, así que **puede verse ligeramente corrido hacia arriba** respecto de las otras etiquetas. No afecta al cobre ni a la fabricación; si le estorba en el render, se quita el salto.
 
-**Los dos son serigrafía: no los cambio yo.**
+**La del chip es serigrafía: no la cambio yo.**
 
 ## 7. Prueba rápida en banco (sin MOSFET)
 
