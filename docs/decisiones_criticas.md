@@ -61,6 +61,7 @@ Las decisiones de este documento **pueden criticarse**, y deben hacerlo: si algu
 | [DC-032](#dc-032-el-filtro-antialias-va-después-del-nodo-no-sobre-el-nodo-r17-sube-de-1-kω-a-22-kω) | El filtro del nodo: por qué R17 se queda en 1 kΩ (decisión revertida en banco) | Control | 2026-11-24 | ⚠️ Revertida |
 | [DC-033](#dc-033-el-contrato-con-la-fuente-de-afuera-ventanas-de-red-y-de-generador-y-cuándo-cortar) | El contrato con la fuente de afuera: ventanas de red y de generador, y cuándo cortar | Control | 2026-11-25 | Vigente (por implementar) |
 | [DC-034](#dc-034-programación-de-la-corriente-de-carga-el-límite-se-hace-cumplir-en-ca-no-en-la-batería) | Programación de la corriente de carga: el límite se hace cumplir en CA | Control | 2026-11-25 | Vigente (por implementar) |
+| [DC-040](#dc-040-temperatura-la-falla-peligrosa-del-ntc-es-el-abierto-no-el-corto) | Temperatura: la falla peligrosa del NTC es el **abierto**, no el corto | **propuesta (V0)** |
 | [Críticas esperadas](#críticas-esperadas-y-preguntas-abiertas) | Lo que sabemos que se puede discutir | — | 2026-11-06 | Abierto |
 
 ---
@@ -2716,3 +2717,75 @@ Quien tenga datos (mediciones, una alternativa probada, una falla documentada) p
 ---
 
 *Documentación bajo licencia CC BY-SA 4.0 (ver `LICENSE.md` en la raíz).*
+
+## DC-040. Temperatura: la falla peligrosa del NTC es el **abierto**, no el corto
+
+> El divisor del bloque 11 pone el NTC **abajo**, a GND. Un NTC **en corto** lee 0 V y parece "infinitamente caliente": el firmware para, y eso es seguro. Un NTC **abierto** —cable roto, J5 suelto, termistor partido— lee **~5 V y parece frío**. Es la única falla de una pieza de este bloque que **anula el derrateo y el paro por calor sin que se note**. Es la misma forma del `SENSOR_OK` de DC-014: una línea que en reposo miente hacia "todo bien".
+
+**Estado: propuesta (V0), pendiente de decidir umbrales y de implementar.** Escrita el 6 de diciembre de 2026.
+
+### Qué hay en hardware, y qué no hay en firmware
+
+El hardware existe y está documentado: [tarjeta de control §11](../hardware/control/README.md#11-temperatura-ntc-10-k), bloque 12 de la tabla, **NTC 10 kΩ en el disipador del puente H → A1 del CRÍTICO**.
+
+| Ref. | Valor | Papel |
+| --- | --- | --- |
+| **J5** | 2 pines | NTC 10 kΩ al disipador, el otro extremo a GND |
+| **R18** | 10 kΩ a 5 V | Parte de arriba del divisor: **2.5 V a 25 °C** |
+| **R19** | 1 kΩ | Serie hacia A1, protege el pin |
+| **C9** | 1 nF | Filtro en A1 |
+
+**En firmware no hay nada.** `temperatura` aparece sólo en `enlace_maestro.h`, o sea **un byte del protocolo y nada más**: sin lectura, sin curva, sin umbrales, sin política. Por eso la columna de decisión del bloque 12 decía `—` hasta esta DC.
+
+### La polaridad, comprobada
+
+Con R18 arriba y el NTC abajo: `V_A1 = 5 V × R_NTC / (R_NTC + 10 kΩ)`
+
+| Condición | R_NTC | A1 | Cómo lo ve un firmware ingenuo | Seguro |
+| --- | --- | --- | --- | --- |
+| 25 °C | 10 kΩ | **2.5 V** | 25 °C | — |
+| **Caliente** | baja | **baja** | caliente | ✅ |
+| **NTC en corto** | 0 | **0 V** | "altísima temperatura" → para | ✅ **falla segura** |
+| **NTC abierto, J5 suelto** | ∞ | **~5 V** | **"frío"** → sigue operando | 🛑 **falla peligrosa** |
+
+El NTC es de coeficiente **negativo**: calentarse le **baja** la resistencia, y con él abajo del divisor eso **baja** el voltaje. Por eso el extremo alto de la escala no es "muy caliente": es **"no hay sensor"**.
+
+> **Decisión 1 — El extremo alto se trata como sensor ausente, no como frío.** Por encima del umbral de ausencia, el CRÍTICO **no arranca** la SPWM, y si ya estaba operando, **derratea y para** como si estuviera en la zona caliente. Nunca se interpreta como margen térmico.
+
+Esto no es una invención de esta DC: la [tarjeta de control §11](../hardware/control/README.md#11-temperatura-ntc-10-k) ya lo exige por escrito (*"el firmware debe tratar esa lectura como sensor ausente y no arrancar, en lugar de leerla como frío"*). La DC lo vuelve obligación verificable.
+
+> **Decisión 2 — El extremo bajo también se trata como falla, no como paro normal.** Un corto en el cable da 0 V. Parar es seguro, pero reportarlo como "sobretemperatura" manda al trinchero a buscar un problema de calor que no existe. Se reporta **falla de sensor**, distinta de **sobretemperatura**.
+
+> **Decisión 3 — La temperatura se lee en el lazo lento, nunca en la interrupción.** Una conversión del ADC del ATmega328P son 13 ciclos de ADC: a 125 kHz, **~104 µs**. El periodo de la portadora de 24 kHz es **41.7 µs**. Leer el ADC dentro del ISR de la SPWM es imposible por construcción, no sólo inconveniente. El disipador tiene constantes térmicas de **segundos**: leer cada 100 ms sobra.
+
+> **Decisión 4 — Quien mide es el CRÍTICO; quien enfría es el AUX.** El NTC llega a A1 del CRÍTICO porque el derrateo y el paro son suyos y no pueden depender del enlace (DC-016, DC-020). El ventilador lo maneja el AUX (bloque de la tabla de la tarjeta de control). Si el AUX se cae, **el CRÍTICO sigue derrateando y parando solo**: pierde el ventilador, no la protección.
+
+> **Decisión 5 — Histéresis obligatoria, y el derrateo nunca sube la amplitud de golpe.** Sin histéresis, un umbral con ruido de 1 LSB enciende y apaga la salida repetidamente. Al enfriarse, la amplitud se recupera por **rampa**, con el mismo mecanismo de las rampas de arranque, no en un paso.
+
+### ❓ Lo que falta decidir, y por qué no lo decido yo
+
+| Qué | Por qué está abierto |
+| --- | --- |
+| **El valor B del termistor** | El README dice "NTC 10 kΩ" y no dice más. Un 10 k con B = 3435 y uno con B = 3950 **no dan la misma temperatura para la misma cuenta**. Sin el número de parte no hay curva, y sin curva no hay umbrales en °C. **Primer dato que hace falta.** |
+| **El umbral de derrateo y el de paro, en °C** | Dependen de la unión de los MOSFET, no del disipador, y de la R<sub>th</sub> real del montaje. El estudio de disipadores existe (`hardware/puente_h/DISIPADORES.kicad_sch`); hay que cruzarlo. |
+| **El umbral de "sensor ausente", en cuentas** | Tiene que quedar **arriba** de la lectura más fría creíble. Con B = 3950, un 10 k a −20 °C son ~97 kΩ, o sea ~4.53 V = **~927 cuentas**. Poner el umbral en 1000 deja margen; ponerlo en 900 declararía ausente un sensor sano en una noche fría de sierra. **Con otro B, el número se mueve.** |
+| **El umbral de corto, en cuentas** | Con B = 3950, 150 °C son ~0.67 kΩ → ~0.31 V = **~64 cuentas**. Un corte por debajo de ~20 cuentas distingue cable en corto de disipador al rojo. |
+| **Si el derrateo baja amplitud o baja el límite de corriente** | Son dos políticas distintas con la misma entrada. |
+
+### Cómo se comprueba en banco
+
+Cada renglón dice **qué se mide, con qué, y qué queda cerrado**:
+
+| # | Qué se mide | Con qué | Qué queda cerrado |
+| --- | --- | --- | --- |
+| 1 | A1 con el NTC a 25 °C | Multímetro en A1 | Que el divisor da **2.5 V ± 0.1** y que R18 es la correcta |
+| 2 | A1 con **J5 desconectado** | Multímetro | Que la lectura sube a ~5 V y que el firmware dice **"sensor ausente"** y **no arranca** |
+| 3 | A1 con **J5 en corto** | Puente y multímetro | Que el firmware reporta **falla de sensor**, no "sobretemperatura" |
+| 4 | Dos puntos de la curva | NTC en agua con hielo y en agua caliente, con termómetro | **El valor B real**, que es el dato que falta para todos los umbrales |
+| 5 | Temperatura del disipador con 800 W continuos | Termopar en el disipador | Si los umbrales escogidos dejan operar de verdad en clima tropical |
+
+### Qué NO resuelve esta DC
+
+No fija un solo umbral en °C, y es a propósito: **sin el valor B del termistor, cualquier número en °C sería inventado.** Lo que fija es la **forma** de la protección —qué significa cada extremo de la escala, quién actúa, cada cuándo se lee y qué no puede pasar nunca— que es lo que no se puede corregir después sin rehacer el código.
+
+Y no hay firmware todavía: **primero el valor B (prueba 4), después los umbrales, después el código.** Escribirlo al revés sería código que no se puede validar.
