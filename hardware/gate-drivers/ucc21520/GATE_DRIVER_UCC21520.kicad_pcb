@@ -621,9 +621,9 @@
 				)
 			)
 		)
-		(property "Value" "UCC21520DW (UVLO 8 V)"
-			(at 0 6.1 0)
-			(layer "F.Fab")
+		(property "Value" "UCC21520DW"
+			(at -0.095 7.22 0)
+			(layer "F.SilkS")
 			(uuid "cf273a45-f44b-44ff-a455-d09c32cd44e2")
 			(effects
 				(font
@@ -4236,16 +4236,6 @@
 		)
 		(layer "Edge.Cuts")
 		(uuid "f1be2ade-f1fb-4544-8b92-8c012f6a7e12")
-	)
-	(gr_text "UCC21520ADWR"
-		(at 150.89 88.65 0)
-		(layer "F.SilkS")
-		(uuid "d7e247d7-a1a1-48c6-805e-c7a58f78d13d")
-		(effects
-			(font
-				(size 1 1)
-			)
-		)
 	)
 	(gr_text "P9"
 		(at 156.92 109.75 0)

@@ -150,20 +150,18 @@ Hasta el 2026-11-12 esta placa tenía una **ranura de 1.00 × 11.40 mm** fresada
 >
 > **Lo que eso cierra:** este módulo queda atado a un bus de **48 V**. Reusarlo a mayor voltaje pediría reponer la ranura y rehacer el ruteo de esa zona — no es un ajuste, es otro layout. Queda escrito aquí para que dentro de un año nadie lo suponga disponible.
 
-### 6.3 🛑 La serigrafía del chip contradice a la §5
+### 6.3 ✅ La serigrafía quedó atada al campo *Value*
 
-| Serigrafía | Dice | El archivo dice |
+| Serigrafía | Antes | Ahora |
 | --- | --- | --- |
-| Sobre el chip | **`UCC21520ADWR`** | El campo *Value* dice `UCC21520DW (UVLO 8 V)` |
-| ~~Pin de alimentación de J2~~ | ~~`12V`~~ → ✅ **`15V`** | Corregido el 2026-12-06 |
+| Sobre el chip | texto suelto `UCC21520ADWR` | **el campo *Value*, visible: `UCC21520DW`** |
+| Pin de alimentación de J2 | `12V` | **`15V`** |
 
-**Contradice a la §5 de este mismo README.** La §5 explica con números por qué va la versión **sin** la A (UVLO de 8 V) y rechaza la A (UVLO de 5 V), porque con la A el MOSFET alto se quedaría a medio encender a ~5.5 V si el bootstrap se cae. **Un trinchero que lea la serigrafía va a pedir justamente la pieza que la §5 descarta.** El campo *Value* está correcto; la serigrafía es la que se salió.
+**El del chip no se corrigió: se quitó la posibilidad de que se desvíe.** El texto libre `UCC21520ADWR` ya no existe —los textos sueltos bajaron de 51 a 50— y en su lugar quedó **visible el propio campo `Value`**, que es de donde sale el BOM. Serigrafía y lista de materiales **son ahora el mismo dato**: no pueden contradecirse.
 
-**El `12V` ya quedó.** Decía 12 V en un módulo cuyo riel es de 15 V en todo el proyecto (DC-008, el monitor del riel de 15 V del AUX); con la caída de `D1`, 12 V habrían dejado `VDA` en ~11.2 V: por encima del UVLO de 8 V, pero con la compuerta más débil de lo previsto. Corregido el 2026-12-06, comprobado contra el archivo: de los **31 textos de serigrafía, cambió exactamente uno** y nada más se movió.
+Importaba porque la [§5](#5-versión-del-chip-ucc21520dw-no-ucc21520adw) explica con números por qué va la versión **sin** la A: con la A (UVLO 5 V), si el bootstrap se cae, el MOSFET alto se queda a medio encender a ~5.5 V y se cocina. **La placa decía el número de la pieza descartada**, y quien arma lee la placa, no el BOM.
 
-*Detalle menor del texto nuevo:* quedó como `15V\n`, con un salto de línea al final. KiCad lo trata como un texto de dos renglones con el segundo vacío, así que **puede verse ligeramente corrido hacia arriba** respecto de las otras etiquetas. No afecta al cobre ni a la fabricación; si le estorba en el render, se quita el salto.
-
-**La del chip es serigrafía: no la cambio yo.**
+El `12V` decía 12 V en un módulo cuyo riel es de 15 V en todo el proyecto (DC-008, el monitor del riel de 15 V del AUX); con la caída de `D1` habría dejado `VDA` en ~11.2 V — por encima del UVLO de 8 V, pero con la compuerta más débil de lo previsto.
 
 ## 7. Prueba rápida en banco (sin MOSFET)
 
