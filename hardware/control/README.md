@@ -141,7 +141,7 @@ La tarjeta de control lleva **dos microcontroladores** (módulos Arduino Nano co
 4. **D8 del CRÍTICO siempre entrada:** es la lectura de EN_HW. Si se pone como salida, pelea con la red; R38 limita el daño, pero la lectura se pierde.
 5. **A6 y A7, en los dos micros, son solo analógicos:** `digitalRead()` e `INPUT_PULLUP` no funcionan ahí. Sus pull-ups (R12 en el CRÍTICO, R42 en el AUX) son externos.
 6. **Hay dos "D3" y dos "D2":** D3 es LB en el CRÍTICO y SENSOR_OK en el AUX; D2 es I_LIM en el CRÍTICO y CAN INT en el AUX. Por eso las redes llevan prefijo (`CRIT_`, `AUX_`).
-7. **Pines libres:** en el CRÍTICO D7 y D13; en el AUX A2, A3 y A6 (D10 está libre pero obligado como salida). Antes de usar uno, se agrega aquí y al esquemático.
+7. **Pines libres:** en el CRÍTICO **no queda ninguno** — `D6` y `D7` son `AIN0`/`AIN1` del comparador, cableados en silicio ([DC-023](../../docs/decisiones_criticas.md#dc-023-comparador-analógico-interno-para-el-cruce-por-cero-y-tn_cmd-se-muda-a-d13)), y `D13` es `TN_CMD`, que se mudó ahí justamente para liberar `AIN0`. En el AUX quedan A2, A3 y A6 (D10 está libre pero obligado como salida). Antes de usar uno, se agrega aquí y al esquemático.
 
 ---
 
