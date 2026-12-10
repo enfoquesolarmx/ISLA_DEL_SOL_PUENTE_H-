@@ -362,7 +362,9 @@
 #include "traza_cmp.h"   // sólo por TRZ_CMP_BIT; las macros las usa el módulo
 #include "sensor_corriente.h"
 #include "pll_red.h"
-#include "fase_producto.h"
+#include "senal_red.h"
+#include "colapso_red.h"
+#include "prueba_rele.h"
 #include "reloj_4us.h"
 #include "est_rms.h"    // ⚠️ aparte a propósito: ver el aviso adentro
 
@@ -493,8 +495,13 @@ void setup()
 #endif
   DDRD  |= _BV(TRZ_ADC_BIT);  // D5 = CARG_CMD, traza de la ISR del ADC
   PORTD &= ~_BV(TRZ_ADC_BIT);
-  DDRB  |= _BV(TRZ_CMP_BIT);  // D13 = TN_CMD, traza de la ISR del comparador
-  PORTB &= ~_BV(TRZ_CMP_BIT);
+  /*  D13: lo prepara `senal_red_preparar()`. Arranca MANEJADO EN 0, que aqui
+   *  significa "no hay red" y que ademas es el estado seguro de TN_CMD (sin
+   *  union N-PE). La traza del comparador que vivia en este pin esta apagada
+   *  (CMP_TRAZA_ACTIVA en traza_cmp.h). Ver senal_red.h, DC-019 y DC-023.
+   */
+  senal_red_preparar();
+  rele_preparar();
 
   Serial.println();
   Serial.println(F("================================================================"));
@@ -502,7 +509,11 @@ void setup()
   Serial.println(F("  Las cuatro ISR juntas: SPWM + ADC/RMS + TWI + comparador"));
   Serial.println(F("================================================================"));
   Serial.println(F("  !! J15 DESCONECTADO y etapa de potencia fuera. Verificar."));
-  Serial.println(F("  !! D13 es TN_CMD: con J15 puesto, esta traza castanetea K5."));
+  Serial.println(F("  !! J15 DESCONECTADO: D13 lleva \"hay red\", no TN_CMD."));
+  Serial.println(F("  -- D4 conmuta en cada CRUCE de la red (no es la ISR del SPWM)."));
+  Serial.println(F("     Medir: disparo en bajada de D13, atras hasta el ultimo D4."));
+  Serial.println(F("  -- R = medir K4 (orden a contacto).  C = remojo caliente."));
+  Serial.println(F("  -- D13: 1 = hay red, 0 = no hay red. Nivel, sin pulsos."));
   Serial.println(F("  !! 127 V en el primario del transformador. Es la barrera."));
 #if (MV_POR_CUENTA_X100_RED == 0) || (MV_POR_CUENTA_X100_INV == 0)
   Serial.println(F("  -> SIN CALIBRAR: se imprimen cuentas. Ver MV_POR_CUENTA_X100."));
@@ -610,7 +621,8 @@ void loop()
    */
   if (Serial.available()) {
     const int c = Serial.read();
-    if (c == 'p' || c == 'P') {
+    if (rele_tecla(c)) { /* la prueba del rele se la quedo */ }
+    else if (c == 'p' || c == 'P') {
       /*  Ahora SUELTA, no pide: el enganche es el estado normal mientras haya
        *  red. Cuando la red se muere ya no hay a que engancharse, asi que hay
        *  que llegar en fase, no empezar a buscarla.
@@ -619,15 +631,6 @@ void loop()
       pll_pedir_enganche(nuevo);
       Serial.println(nuevo ? F(">>> PLL: enganche automatico")
                            : F(">>> PLL: SOLTADO a mano, corre del cristal"));
-    }
-    else if (c == 'f' || c == 'F') {
-      /*  El detector por producto. Se prende y se apaga sin reflashear porque
-       *  cuesta ~90 ciclos en la ranura de la red y el presupuesto va en 507
-       *  de 666. Si SOBREPASOS se mueve, se apaga.
-       */
-      fase_habilitar(!fase_activa);
-      Serial.println(fase_activa ? F(">>> PRODUCTO: midiendo")
-                                 : F(">>> PRODUCTO: apagado"));
     }
   }
 
@@ -659,9 +662,33 @@ void loop()
      *  dos funciones regresan en seguida.
      */
     rms_atender();
-    cmp_atender();
-    pll_atender();
-  fase_atender();   // detector por producto: drena el anillo y multiplica   // el PLL vive en el lazo, ni una linea en una ISR
+    cmp_atender(); senal_red_atender();
+    pll_atender();    // el PLL vive en el lazo, ni una linea en una ISR
+    rele_atender();   // prueba de K4, apagada salvo que se pida
+
+    /*  Aviso de la transicion de D13, para cotejar el serial contra el
+     *  analizador logico. El pin YA cambio antes de este print: el modulo
+     *  escribe el pin primero y la contabilidad despues, a proposito.
+     */
+    {
+      static uint16_t cambiosVistos = 0;
+      const uint16_t cNuevos = senal_red_cambios();
+      if (cNuevos != cambiosVistos) {
+        cambiosVistos = cNuevos;
+        uint8_t sub, col; uint16_t lat;
+        if (senal_red_ultima(&sub, &lat, &col)) {
+          Serial.print(F("\n>>> D13 "));
+          Serial.print(sub ? F("SUBE (hay red)") : F("CAE (no hay red)"));
+          if (!sub) Serial.print(col ? F(" por COLAPSO (amplitud)")
+                                     : F(" por SIN CRUCES (vencimiento)"));
+          Serial.print(F("  a "));
+          Serial.print(lat / 1000); Serial.print('.');
+          Serial.print((lat / 100) % 10);
+          Serial.print(F(" ms del cruce mas reciente   cambios="));
+          Serial.println(cNuevos);
+        }
+      }
+    }
 
     if (rms_recoger(RMS_INV, &r, &cd, &n)) est_mete(est[RMS_INV], r, cd, n);
     if (rms_recoger(RMS_RED, &r, &cd, &n)) est_mete(est[RMS_RED], r, cd, n);
@@ -985,7 +1012,7 @@ void loop()
       Serial.print(F("   <<< CRUCES FUERA DE CUENTA"));
 
     Serial.println();
-    rms_atender(); cmp_atender();   // el reporte bloquea el lazo: ver el anillo
+    rms_atender(); cmp_atender(); senal_red_atender();   // el reporte bloquea el lazo: ver el anillo
 
     /*  LA PREGUNTA QUE DECIDE EL ARREGLO: a qué distancia del cruce llegan los
      *  flancos rechazados. Concentrados abajo de 50 µs = repique por falta de
@@ -1001,7 +1028,7 @@ void loop()
       }
       Serial.print(F("   por direccion="));
       Serial.println(cmp_rech_direccion());
-      rms_atender(); cmp_atender();   // el reporte bloquea el lazo: ver el anillo
+      rms_atender(); cmp_atender(); senal_red_atender();   // el reporte bloquea el lazo: ver el anillo
     }
 
     /*  EL JITTER DEL CRUCE ACEPTADO — el criterio que de verdad importa, en
@@ -1034,7 +1061,7 @@ void loop()
         Serial.print(F(" grados (criterio: < 2.0)"));
         if (gradoMil > 2000) Serial.print(F("   <<< JITTER ALTO"));
         Serial.println();
-        rms_atender(); cmp_atender();   // el reporte bloquea el lazo: ver el anillo
+        rms_atender(); cmp_atender(); senal_red_atender();   // el reporte bloquea el lazo: ver el anillo
       }
     }
 
@@ -1148,28 +1175,10 @@ void loop()
        */
       Serial.print(F("  voto="));
       Serial.print(cmp_voto_sentido());
-
-      /*  EL DETECTOR POR PRODUCTO, AL LADO DEL DE CRUCE POR CERO.
-       *
-       *  Los dos miden lo mismo: en que punto de NUESTRO ciclo esta la red.
-       *  Uno lo saca de un instante, el otro de 25 muestras. Si el de
-       *  producto sale limpio donde el de cruce brinca, ya sabemos cual
-       *  llevar al PLL.
-       */
-      if (fase_activa) {
-        int16_t fp; uint8_t fn;
-        Serial.print(F("\n   PRODUCTO "));
-        if (fase_leer(&fp, &fn)) {
-          Serial.print(fp / 10); Serial.print('.');
-          Serial.print((fp < 0 ? -fp : fp) % 10);
-          Serial.print(F(" grados  n=")); Serial.print(fn);
-        } else {
-          Serial.print(F("sin muestras suficientes"));
-        }
-        if (fase_perdidas()) {
-          Serial.print(F("  perdidas=")); Serial.print(fase_perdidas());
-        }
-      }
+      Serial.print(F("  colapso="));
+      Serial.print(colapso_hay() ? F("SI") : F("no"));
+      Serial.print('/'); Serial.print(colapso_marca());
+      Serial.print(F(" bias=")); Serial.print(colapso_bias());
 
       /*  Los ocho ultimos errores CRUDOS, uno por ciclo de salida. Esto es lo
        *  que el filtro esconde, y es lo unico que puede decir de donde salen
@@ -1247,7 +1256,7 @@ void loop()
       Serial.print(F(" (comparador sin cruces?)"));
     }
     Serial.println();
-    rms_atender(); cmp_atender();   // el reporte bloquea el lazo: ver el anillo
+    rms_atender(); cmp_atender(); senal_red_atender();   // el reporte bloquea el lazo: ver el anillo
 
     est_cero(est[RMS_INV]);
     est_cero(est[RMS_RED]);
@@ -1274,7 +1283,7 @@ void loop()
     Serial.print(PISO_CICLOS);
   }
   Serial.println();
-  rms_atender(); cmp_atender();   // el reporte bloquea el lazo: ver el anillo
+  rms_atender(); cmp_atender(); senal_red_atender();   // el reporte bloquea el lazo: ver el anillo
 
   cero(entrada);
   cero(cuerpo);
