@@ -2666,6 +2666,385 @@ El valor vive en EEPROM del AUX. ⚠️ Una escritura de EEPROM son ~3.4 ms por 
 
 ---
 
+## DC-035. El enganche de fase con la red: la perilla es el TOP de la portadora, y la fase se mide contra nuestro propio ciclo
+
+> Para pasarle la casa a la red hay que llegar **al mismo ángulo**, no sólo a la misma frecuencia. Un ángulo malo contra una fuente rígida no es un parpadeo: es una corriente de choque. Y la forma de conseguirlo que parecía obvia —correr más rápido la tabla de senos— rompe la alineación del ADC que sostiene todo lo demás.
+
+**Estado: vigente (V1), validado en banco.** Escrita el 27 de noviembre de 2026, después de dos días de banco y de once correcciones al propio lazo.
+
+### Por qué hace falta
+
+El inversor corre con su cristal y la red corre con la suya. Son dos relojes independientes: por buenos que sean, **el ángulo entre ellos se pasea**. Si el relé cierra en un momento cualquiera, los dos se encuentran con la diferencia que les haya tocado.
+
+| diferencia de ángulo al cerrar | qué siente el puente |
+| --- | --- |
+| 0° | nada: las dos ondas coinciden |
+| 10° | el pico de 180 V × sen(10°) = **31 V** contra la impedancia del transformador |
+| 90° | **180 V** de diferencia instantánea |
+| 180° | **360 V**, y el puente es quien los aguanta |
+
+> **Decisión: el enganche de fase es requisito para entrar a la red, y no es requisito para salir de ella.** Son dos casos distintos y la asimetría es a propósito: al entrar hay con qué chocar, al salir no hay nada. Pedir enganche para salir bloquearía la transferencia justo cuando hace falta.
+
+### La perilla es el TOP, no la tabla
+
+La forma intuitiva de mover la frecuencia es recorrer la tabla de senos más rápido o más despacio. **Y es la mala.** El muestreo del ADC cuelga de la portadora ([DC-020](#dc-020-reloj-del-adc-a-128-y-muestreo-amarrado-a-la-portadora-precisión-antes-que-velocidad)): si se mueve la tabla sin mover la portadora, los 25 muestreos por medio ciclo se desalinean y se pierde la medición de RMS de [DC-028](#dc-028-el-lazo-de-control-de-ca-comparador-para-el-cruce-rms-de-medio-ciclo-por-pares).
+
+La portadora y la línea salen del mismo divisor:
+
+```
+f_linea = 16 MHz / (2 × TOP × 400)
+
+TOP = 333  ->  60.060 Hz   (portadora 24.024 kHz)
+TOP = 334  ->  59.880 Hz
+TOP = 332  ->  60.241 Hz
+```
+
+**Mover el TOP mueve las dos juntas.** La portadora cambia de 24.024 a 23.952 kHz y el ADC sigue cayendo exactamente donde debe, porque su disparo cuelga de la portadora que se movió. La alineación de 25 muestras por medio ciclo se conserva **por construcción**, sin tocar una línea del muestreo.
+
+El paso de un entero es 180 mHz, demasiado grueso. Se *dithierea* el TOP entre `TOP` y `TOP+1` con un acumulador de 8 bits:
+
+```
+paso = 180 mHz / 256 = 0.70 mHz
+```
+
+> ⚠️ **El dither corre siempre**, porque el enganche es permanente (abajo). Cuesta ~13 ciclos en la ISR del SPWM, **1.95 % de CPU, pagados a propósito.**
+
+### La fase se mide contra nuestro propio ciclo, y así no hay resta que contaminar
+
+El primer instrumento restaba una estampa de tiempo de la ISR del comparador menos una de la ISR del SPWM. Medía mal, con un sesgo de −88°, y la causa tardó en aparecer:
+
+> **Un déficit de reloj se cancela en una resta dentro de la misma ISR, pero no entre dos ISR distintas.** El semiperiodo tomaba las dos estampas dentro de la ISR del comparador, así que un desbordamiento pendiente de Timer0 se cancelaba — y en efecto su σ se quedó en 32–36 µs todo el tiempo. La fase restaba estampas de **dos** ISR con prioridades distintas: la del SPWM es la más alta y casi nunca ve desbordamientos pendientes; la del comparador sí. Déficits distintos, diferencia contaminada. Por eso un instrumento medía bien y el otro mal.
+
+La solución fue **quitar la resta**, no corregirla. Nuestro cruce por cero es la posición 0 de nuestro propio ciclo, por construcción:
+
+```c
+posicion = semiciclo × 200 + muestra      /* 0..399 */
+fase     = posicion × (2 × TOP) + TCNT1   /* cuentas de 62.5 ns */
+```
+
+Un solo número, una sola fuente de tiempo, ninguna resta entre ISR. Lo que se mide es **dónde, dentro de nuestro propio ciclo, cruzó la red.**
+
+| | resolución |
+| --- | --- |
+| reloj de 4 µs (lo anterior) | 0.086° |
+| **Timer1 a 62.5 ns** | **0.0014°** |
+
+**60 veces más fino, quitando código.**
+
+### El sentido se saca por alternancia, anclado por una votación lenta
+
+El comparador estampa los dos cruces (120/s) y el SPWM define uno (60/s): hay una ambigüedad de 180°. Leer `ACO` dentro de la ISR no sirve — el propio código ya lo documentaba: *«el repique es más rápido que la entrada a la ISR y ACO ya volvió cuando lo leemos»*.
+
+Pero los cruces **alternan de forma determinista**, y un cruce perdido se nota en el **tiempo** (la paridad del semiperiodo), que es justo lo que medimos bien:
+
+```c
+uint8_t  impares = 1;
+uint16_t tope    = 12495u;            /* 1.5 semiciclos */
+while (dt >= tope && impares < 8) { impares ^= 1u; tope += 8330u; }
+if (impares) sentido = (uint8_t)!sentido;
+
+if (aco == sentido) { if (voto <  60) voto++; }
+else                { if (voto > -60) voto--; }
+if (voto < -30)     { sentido = (uint8_t)!sentido; voto = 0; }
+```
+
+**ACO es ruidoso pero no está sesgado**, así que sirve de ancla absoluta en promedio. Verdad rápida de la alternancia, verdad lenta del sensor sucio. En banco el voto se queda clavado en `+60`.
+
+> 📌 Las comparaciones sustituyen a una división de 16 bits que estuvo escrita y no se subió: una división dentro de la ISR del comparador es exactamente el error de la Parte C, y el presupuesto de esa ISR es de 233 instrucciones / 19 *push*.
+
+### La parábola de frenado, sacada de la rampa que pidió el usuario
+
+La especificación fue «rampa de aceleración de 2 s para no forzar». Eso fija el paso máximo por ciclo, y de ahí sale **la desaceleración máxima sostenible**:
+
+```
+dc/ciclo ≤ 0.1848 cuentas   ->   A = 10.8 × 0.1848 = 2.0 décimas/ciclo²
+```
+
+Con una desaceleración máxima conocida, la velocidad que se puede sostener sin pasarse es la curva de frenado clásica:
+
+```
+|v| = √(2·A·|e|)      ->      c = signo(e) × 47 × √|e|      (unidades ×256)
+```
+
+Y **ese 47 es el propio paso de la rampa.** No es una constante ajustada a mano: sale de la rampa que pidió el usuario. Tiempo mínimo, sin modos, sin *windup*. Corregir 180° cuesta 1.39 Hz, dentro del rango de ±2 Hz.
+
+> Lo que hubo antes y no funcionó, dejado escrito porque es instructivo: un integrador puro es un oscilador sin amortiguamiento (ζ = 0); un P+I se degenera en *bang-bang* a ±0.25 Hz porque cualquier error mayor a ~1° queda limitado por la rampa y el anti-*windup* congela el integrador. **La parábola los reemplaza a los dos.**
+
+### Alimentación directa, integrador acotado, y la trampa del integrador viejo
+
+El error de frecuencia se corrige **midiendo la frecuencia de la red**, no integrándola:
+
+```c
+const int32_t ff = -(redMhz * PLL_TOP_X256_POR_HZ) / 1000L;
+deseadoX256 = ff + corrX256 + par;
+```
+
+El integrador sólo recoge el residuo (unas 7 cuentas) y **sólo se actualiza dentro de ±5°**. Eso último fue una trampa que costó un día de banco:
+
+> ⚠️ **Un integrador congelado fuera de su banda no puede desenrollarse nunca.** Un valor grande y viejo cancela exactamente a la parábola y estaciona el error en un equilibrio falso. Reproducido en simulación: `corr = −479` estaciona el error en **11.99°** con `aplicado = 54` — que son los números del banco (10.8–12.3°, −38 mHz) con tres cifras.
+
+El arreglo es acotarlo a lo que de verdad tiene que hacer, más una fuga cuando está fuera de banda:
+
+```c
+#define PLL_INTEGRA_TOPE  100   /* su trabajo real son ~7 cuentas */
+#define PLL_INTEGRA_FUGA    1
+```
+
+### Enganche permanente, y congelar cuando se va la red
+
+El usuario lo puso en una frase que es la decisión entera:
+
+> *«el PLL debe estar siempre a la frecuencia de la red … no estás pasando RED, cuarzo interno, RED, cuarzo interno»*
+
+Un lazo que engancha, se sale de rango, se suelta y vuelve al cristal **deja al inversor en el ángulo equivocado justo en el instante en que se va la red.** Se siente el parpadeo y se apaga una PC. Así que el enganche arranca pedido y se suelta sólo a mano.
+
+Y cuando la red se va de verdad:
+
+```
+Congelar para transferir, volver al cristal para vivir.
+```
+
+Se congela frecuencia y fase —la casa está a punto de ser nuestra, y mover la frecuencia en el instante del corte es lo contrario de lo que hace falta— y después se regresa al cristal en ~30 s (`PLL_REGRESO_X256 = 2`). **En los primeros 20 ms no se mueve nada**, que es lo único que importa: una fuente ATX aguanta 16–20 ms.
+
+### Lo que dio el banco
+
+Prueba de desconexión y reconexión de la red, hecha por el usuario sin que nadie la pidiera:
+
+```
+1794 ms   enganche inicial, error 0.4 a 0.9 grados
+          --- se corta la red ---
+          PLL SOLTADO: NO HAY RED      corrigiendo 27 mHz
+          corrigiendo 0 mHz  TOP=333   <- regreso al cristal, sin brincos
+          --- regresa la red ---
+          error 121.2 grados, voto=-13   (reconexion sucia, como debe verse)
+          crudo: 121.2 117.6 112.6 ... 92.4
+2750 ms   FASE ESTABLE, ENGANCHADO     error 0.1 a 0.6 grados
+```
+
+| medición | resultado |
+| --- | --- |
+| enganche inicial | **1794 ms** |
+| reenganche desde 121.2° | **2750 ms** |
+| reportes bajo 1° de error | **76 de 86** |
+| reportes declarados ENGANCHADO | 69 de 86, con corridas de 20 y 13 s seguidos |
+| tiempo muerto de la pierna B, medido | **41.879 µs** = un periodo de portadora, como se diseñó |
+| voto de sentido | `+60`, clavado |
+
+### Dos defectos de hardware-firmware que esto destapó
+
+**1. `OCR1x` tiene doble buffer; `ICR1` no.** En modo 8, `OCR1A`/`OCR1B` escritos en la ISR cargan en el siguiente BOTTOM y gobiernan el periodo N+1; `ICR1` no tiene buffer y gobierna el periodo N. Emparejarlos (`OCR1B = ICR1`) produjo un pulso pegado de **41.6 µs** en vez de 62.5 ns — 666 veces peor. Y `OC1B` está en modo invertido (`COM1B1 | COM1B0`), así que `OCR1B > TOP` significa que **no hay comparación nunca** y la salida se queda como estaba un periodo entero.
+
+El arreglo: **no dithierear el TOP en los dos periodos del cruce**, para que `OCR1B = topEntero` sea exacto por construcción.
+
+> 📌 La observación del usuario —*«cuando libero el PLL suelto el enlace, las anomalías desaparecen»*— es lo que apuntó al defecto. El analizador lógico lo confirmó.
+
+**2. La prueba de regresión mentía.** `prueba_dither.cpp` aplicaba `ICR1` y los `OCR` en el mismo periodo, así que era **estructuralmente incapaz** de ver el defecto y reportaba «todo correcto» sobre código roto. Se corrigió el modelo del doble buffer y se verificó que ahora **falla** al reintroducir el defecto a propósito.
+
+### Lo que todavía falta
+
+1. 📌 **Medir el relé:** retardo de orden a contacto **y su dispersión**, 20–30 cierres, CH1 en `TN_CMD`/D13 y CH2 en un contacto seco. **1 ms de dispersión son 21.6° a 60 Hz**, así que ese número es el que fija el ángulo de adelanto — y decide si una PC sobrevive la transferencia.
+2. ⚠️ **`SOBREPASOS` despertó dos veces**, las dos durante el reenganche, después de semanas en cero. El margen se fue en lo que se agregó: dither permanente 1.95 % (justificado) y el gancho del detector por producto 0.30 % (nunca encendido, candidato a quitarse).
+3. 📌 **Nuestra propia portadora se acopla a la entrada del comparador.** Ya estaba anticipado en [DC-023](#dc-023-comparador-analógico-interno-para-el-cruce-por-cero-y-tn_cmd-se-muda-a-d13): «AC_FB_GRID_A6 corre 44 mm paralelo a TN_CMD, con 0.27 mm de separación». El detector se queda con el primer flanco de cada ráfaga, y el acoplamiento sólo puede **adelantar** el inicio de la ráfaga — por eso los errores de fase salen estrictamente negativos, nunca positivos.
+4. ❌ **Resistencia de 1 MΩ del nodo de D6 a tierra: MEDIDA Y DESCARTADA (1-dic-2026).** Se pedía «para darle al comparador un estado definido sin red», y el síntoma que la motivaba —el falso `RED presente` con el interruptor de CA abierto— **no era analógico: era un desbordamiento de 16 bits en `cmp_red_presente()`**. El sello `reloj_4us()` son 16 bits de 4 µs, o sea 262 ms de alcance; sin red se congela, el reloj sigue, y cada 262 ms la resta daba la vuelta y volvía a caer dentro de la ventana de 50 ms. Predicho 50/262.1 = **19.1 %**, medido en banco **18.2 %** (16 falsos en 88 segundos). Corregido llevando la edad en `millis()` de 32 bits, a cero ciclos de ISR.
+
+   Con el defecto muerto se corrieron **dos corridas pareadas el mismo día, catorce minutos aparte**, apagando y encendiendo el interruptor de CA:
+
+   | | reposo | falsos `RED presente` | segundos con cruces espurios | desv. del voltaje | enganches del PLL |
+   | --- | --- | --- | --- | --- | --- |
+   | **con 1 MΩ** | 103 s | **0** | 1 (la maniobra) | 0.0173 V | 1 cada 9 s |
+   | **sin 1 MΩ** | 50 s | **0** | 1 (la maniobra) | **0.0114 V** | 1 cada **39 s** |
+
+   **El comparador no castañetea en reposo con resistencia ni sin ella** (102/103 y 49/50 segundos a `cruces=0`; las dos excepciones son el segundo de la maniobra, con la misma firma `cruces=2 rech≈90` y la batería ya cayendo). La resistencia no compra nada y cuesta **0.48° de error sistemático de fase**, medido: `ΔCD = 2.4 cuentas` sobre un pico de 320. El `CD` sirvió de testigo independiente de que el componente estaba puesto o quitado.
+
+   ⚠️ **Y una lección de método que vale más que el componente.** Una comparación anterior —08:44 sin resistencia contra 09:24 y 10:04 con ella— decía que la resistencia dejaba el voltaje **2.6× más quieto**, y lo decía sobre 125 reportes. Era un control mal pareado: distinta hora, distinta red. El par del mismo día invierte el signo. **125 reportes no arreglan un control mal elegido; sólo hacen más convincente la conclusión equivocada.**
+5. ⚠️ `cmp_red_presente()` tarda hoy **50 ms** y podría bajar a ~8.3 ms. Sumado al relé (5–15 ms) es lo que decide la transferencia contra los 16–20 ms de una ATX. Va con [DC-033](#dc-033-el-contrato-con-la-fuente-de-afuera-ventanas-de-red-y-de-generador-y-cuándo-cortar).
+
+### Resumen
+
+- ✅ **La perilla de frecuencia es el TOP de la portadora**, no la tabla de senos: así se conserva la alineación de 25 muestras por medio ciclo sin tocar el muestreo.
+- ✅ **La fase se mide contra nuestro propio ciclo** (`posición × 2·TOP + TCNT1`), sin restar estampas entre ISR: 0.0014° de resolución.
+- ✅ **El sentido sale de la alternancia**, anclado por una votación lenta de `ACO`.
+- ✅ **La parábola de frenado sale de la rampa de 2 s** que pidió el usuario: el paso de la rampa *es* el coeficiente.
+- ✅ **Enganche permanente**, con congelamiento al perder la red y regreso al cristal en ~30 s.
+- ✅ Validado en banco: 1794 ms de enganche, 2750 ms de reenganche desde 121°, 76 de 86 reportes bajo 1°.
+- 📌 **Falta el relé.** Sin su retardo y su dispersión, el ángulo de adelanto no se puede fijar.
+
+**Referencias:** [DC-020](#dc-020-reloj-del-adc-a-128-y-muestreo-amarrado-a-la-portadora-precisión-antes-que-velocidad), [DC-023](#dc-023-comparador-analógico-interno-para-el-cruce-por-cero-y-tn_cmd-se-muda-a-d13), [DC-026](#dc-026-la-regla-del-cli-el-costo-se-paga-por-vuelta-del-lazo-no-por-unidad-de-tiempo), [DC-028](#dc-028-el-lazo-de-control-de-ca-comparador-para-el-cruce-rms-de-medio-ciclo-por-pares), [DC-033](#dc-033-el-contrato-con-la-fuente-de-afuera-ventanas-de-red-y-de-generador-y-cuándo-cortar). Fuentes 30 y 31.
+
+---
+
+## DC-036. La red caída se detecta por amplitud en 7.5 ms, y la lección del instrumento
+
+> Un vencimiento de 50 ms no cabe en una fuente de PC. Y antes de poder bajarlo hubo que encontrar que ese mismo vencimiento **revivía solo cada 262 ms**, cosa que el serial llevaba semanas escondiendo y que el analizador lógico destapó en una tarde.
+
+**Estado: vigente (V1), validado en banco** el 27 de noviembre de 2026.
+
+> ⚠️ **Corregida el 2 de diciembre de 2026.** El Hallazgo 1 daba por implementado un arreglo (`reloj_4us_32()`) que **nunca se escribió**. Ver la corrección dentro de ese hallazgo. El resto de la entrada no cambia.
+
+### El problema, con número
+
+[DC-035](#dc-035-el-enganche-de-fase-con-la-red-la-perilla-es-el-top-de-la-portadora-y-la-fase-se-mide-contra-nuestro-propio-ciclo) dejó el enganche funcionando y una cuenta pendiente: cuánto tardamos en darnos cuenta de que la red se fue. El criterio era un puro vencimiento de cruces, `CMP_SIN_RED_MS = 50 ms`.
+
+| | ms |
+| --- | --- |
+| detección (antes) | **50.0 y 50.2**, medidos |
+| relé | 5 a 15, **sin medir** |
+| **total** | **55 a 65** |
+| **aguante de una fuente ATX** | **16 a 20** |
+
+Tres veces pasados de presupuesto **antes de que el relé empiece a moverse.** La PC se apaga.
+
+### Hallazgo 1: el vencimiento revivía cada 262 ms
+
+Sacar el veredicto de `cmp_red_presente()` a un pin (D13) y mirarlo con el analizador lógico destapó esto: **con la red apagada, el firmware decía «hay red» durante 50 ms de cada 262.**
+
+```
+periodo medido   261.9 ms      predicho 262.144 = 65 536 x 4 us
+ancho   medido    53.0 ms      predicho  50.0   = CMP_SIN_RED_MS
+```
+
+**0.09 % de error en el periodo.** No hay otro 262 ms en todo el sistema.
+
+> `reloj_4us()` es de 16 bits y envuelve cada 262.144 ms. Sin red, `tUltimo` se congela y `ahora` sigue corriendo: la resta `(ahora − t)` recorre todo el rango y **vuelve a caer debajo del umbral una vez por vuelta.** El ancho del pulso es el umbral; el periodo es el vuelco del reloj.
+
+El veredicto estaba equivocado el **19 % del tiempo** con la red caída, y de él cuelga la transferencia entera. El mismo defecto estaba idéntico en la carpeta de producción.
+
+> 📌 **El serial nunca lo mostró.** El reporte sale una vez por segundo y rara vez caía dentro de la ventana de 50 ms. Hizo falta un instrumento que no le preguntara al firmware.
+
+**Arreglo diseñado el 27-nov:** `reloj_4us_32()`, el mismo reloj en 32 bits, que envuelve en 4.77 horas. El sello de 16 bits de la ISR se ancla al reloj largo en el lazo: `cruces` dice *si* hubo cruce (es monótono, sin aliasing) y `tUltimo` dice *cuándo*. Si el lazo se atora, el sello se queda viejo y el veredicto dice «no hay red» — **falla hacia el lado seguro.** La ISR no se tocó.
+
+> ### ⚠️ CORRECCIÓN DEL 2-dic-2026: ESE ARREGLO NUNCA SE ESCRIBIÓ
+>
+> **`reloj_4us_32()` no existe.** Ni en producción ni en ninguna rama; se buscó con variantes de nombre. `reloj_4us.h` tiene un solo reloj, de `uint16_t`. **Esta entrada describía un diseño y lo dio por hecho**, y el renglón del resumen lo marcaba con ✅.
+>
+> El defecto siguió vivo en producción **cinco días más**, hasta que volvió a aparecer de cero el 1-dic en el banco —midiendo 18.2 % contra el 19.1 % que predice la aritmética, el mismo número de aquí— y se corrigió el 2-dic en el **PR #88**.
+>
+> **Lo que de verdad se implementó** no es el reloj de 32 bits: al sello fino no se le resta, se vigila si **cambió** y la edad se lleva en `millis()` de 32 bits. Cuesta **cero ciclos de ISR**, que importa porque el margen del periodo medido el 1-dic son **8 ciclos** y sellar con `millis()` dentro de la ISR del comparador habría costado ~40. La idea de vigilar `cruces` en vez de `tUltimo` **sí salió de aquí**, y es mejor que vigilar el sello: un contador monótono no tiene el caso de 1 entre 65 536 en que dos cruces caen con el mismo valor.
+>
+> **Y la lección vale más que el defecto.** Una palomita que no corresponde a código es peor que no tener la entrada: el 1-dic, autor y revisor trataron esto como un hallazgo nuevo porque la bitácora decía que estaba cerrado. **Un renglón sin palomita habría funcionado mejor que uno con palomita falsa.** De aquí sale una regla: **si una entrada dice «arreglado con `X()`», `X()` tiene que existir en el árbol** — eso es un `grep` y se puede automatizar, igual que una compilación de `main`, que el mismo 2-dic destapó que el sketch de producción **no enlazaba** desde el commit `18866af`.
+
+### Hallazgo 2: la amplitud, y de dónde se toma
+
+La idea es del usuario, leyendo su propio reporte: cuando la red se va, la dispersión del RMS se dispara.
+
+```
+sana    sigma 0.0 a 2.6 cuentas   min/max 221/227, 225/225
+corte   sigma  82 a 106 cuentas   min/max   0/225,   0/233
+```
+
+**La calibración fue averiguar de dónde tomarlo**, porque los dos caminos obvios son peores que lo que reemplazan:
+
+| candidato | por qué no |
+| --- | --- |
+| el `sigma` del reporte | estadística de **un segundo** (~105 ventanas por `est_rms`): 20× más lento |
+| la ventana de RMS | **la cierra el cruce por cero**; sin cruces cae al tope de 60 muestras → **80 ms por par** |
+
+Lo que hace grande al sigma sí está rápido: **las muestras crudas**, que ya pasan por el anillo de `rms_atender()`, en el lazo.
+
+**El mecanismo** es la misma receta del voto de `ACO` ([DC-035](#dc-035-el-enganche-de-fase-con-la-red-la-perilla-es-el-top-de-la-portadora-y-la-fase-se-mide-contra-nuestro-propio-ciclo)): una marca que sube cuando la muestra cae dentro de la banda muerta del bias y baja cuando sale.
+
+```
+|muestra - bias| <= 60 cuentas  ->  marca++   (techo 16)
+|muestra - bias| >  60 cuentas  ->  marca--   (piso 0)
+marca >= 8  ->  colapso        marca == 0  ->  hay red
+```
+
+Los 60 son el 19 % del pico de 318 cuentas (225 de RMS × √2). Una senoidal sana pasa por esa banda sólo 2·asin(60/318) = 21.8° de cada semiciclo, o sea **1 o 2 muestras seguidas** a 1501.5 muestras/s. Disparar en 8 deja **4× de margen**, y el techo de 16 da inmunidad al ruido e histeresis de regreso sin código extra.
+
+**Prueba de escritorio**, sobre las 25 fases del ciclo:
+
+| | resultado |
+| --- | --- |
+| red sana (119 V) | marca máxima **2 de 8**, 0 cortes falsos |
+| red baja (105 V / 60 V) | marca 2 / 3, 0 cortes falsos |
+| colapso | mejor 4.00 ms, **peor 5.33 ms** |
+| regreso | limpio en 6.66 ms, **un solo cambio** |
+| ruido | 0 sueltas en 500 muestras con espigas |
+
+**Banco:** **7.53 ms**, leídos entre la última transición de D4 y la bajada de D13. Los 2.2 ms de más respecto a la simulación son el **filtro antialias**: el nodo de A6 se descarga por R17 (22 kΩ, [DC-032](#dc-032-el-filtro-antialias-va-después-del-nodo-y-r17-sube-de-1-kω-a-22-kω)) y hasta que no entra en la banda el detector no cuenta. Física que la simulación no modelaba, no un error.
+
+> ⚠️ **Esto NO sustituye a [DC-033](#dc-033-el-contrato-con-la-fuente-de-afuera-ventanas-de-red-y-de-generador-y-cuándo-cortar).** Quedan **tres** criterios, cada uno tapando lo que los otros no ven:
+>
+> | criterio | para qué | qué tan rápido |
+> | --- | --- | --- |
+> | hundimiento 105 V / 2 s | la red regula mal — primero se le baja al cargador | **lento a propósito** |
+> | colapso < banda, 8 muestras | la red se fue | **7.53 ms** |
+> | sin cruces, 50 ms | hay voltaje pero la onda se descompuso | respaldo |
+
+### Hallazgo 3: el instrumento estaba mal, no quien medía
+
+**Tres mediciones seguidas cayeron en el flanco equivocado.** La causa no fue del usuario: el instrumento le pedía inferir el último cruce de la red a partir de la pierna B, suponiendo que el PLL estaba enganchado, contando semiciclos y distinguiendo subidas de bajadas a ojo.
+
+El arreglo fue sacar el dato a un pin en vez de deducirlo. **D4 conmuta en cada cruce aceptado** — una cuadrada de 60 Hz amarrada a la red, que **se congela** cuando la red se va:
+
+```
+D4    conmuta conmuta conmuta ...  ultima transicion AQUI
+D13   ------------------------------\____
+                                    `- la demora, LEIDA
+```
+
+La siguiente medición salió a la primera. Y la captura se valida sola: **el periodo medio de D4 fue 8.35 ms** contra los 8.325 del semiciclo a 60.06 Hz.
+
+> **La regla:** cuando una medición exige que quien la toma deduzca la referencia, el instrumento está incompleto. Si el dato existe dentro del firmware, sale a un pin.
+
+Costo: `ldi` + `out` a `PIND` (escribir 1 en `PINx` conmuta `PORTx`) = 2 ciclos a 120 Hz, **0.0015 %**. Y se gana del otro lado: apagar el toggleo del pin en la ISR del SPWM —que corre 24 024 veces por segundo— la deja en 257 instrucciones en vez de 258, **conservando toda la contabilidad** (`PROPIO`, `t0max` y `SOBREPASOS` no cambian).
+
+### Hallazgo 4: `int` son 16 bits, y la prueba de escritorio no lo ve
+
+Cazado antes de subirlo. El promedio corrido del bias hacía:
+
+```c
+biasX64 = (uint16_t)((int16_t)biasX64 + ((int16_t)cuenta - bias));
+```
+
+En el AVR `int` son **16 bits**: `32704 + 318 = 33022` se sale del rango con signo, y el desbordamiento con signo es comportamiento indefinido. **En el escritorio `int` son 32 bits, así que la prueba era estructuralmente incapaz de verlo** — exactamente la misma falla que tuvo la prueba del dither con el doble buffer.
+
+Ahora la cuenta va toda en sin signo y saturada, y compila con `-Wconversion` para AVR sin un solo aviso.
+
+> 📌 **Van tres trampas de 16 bits en un día:** el doble buffer del dither contra `ICR1`, el vuelco de `reloj_4us()` y ésta. La regla que sale de las tres: **una prueba de escritorio sólo prueba lo que el escritorio y el AVR tienen en común.** Donde difieren —ancho de `int`, doble buffer de periféricos, vuelco de contadores— hay que modelarlo a mano o no se prueba nada.
+
+### El presupuesto de la transferencia, al cierre del día
+
+```
+deteccion    7.53 ms       MEDIDO, dos instrumentos
+alineacion   0 a 8.325 ms  esperar el cruce por cero
+rele         ? ? ?         SIN MEDIR
+             -----------
+total        13 a 23 ms    contra 16 a 20 de una ATX
+```
+
+Y una cuenta que salió de una pregunta del usuario, y que cambia el diseño:
+
+> **Alinear cuesta hasta un semiciclo entero.** Al detectar la pérdida hay que esperar al próximo cruce por cero y restarle el retardo del relé; si no alcanza, hay que esperar el siguiente.
+
+| `T_relé` | mejor | medio | **peor** | ¿cabe? |
+| --- | --- | --- | --- | --- |
+| 5 ms | 12.5 | 16.7 | **20.9** | al límite |
+| 10 ms | 17.5 | 21.7 | **25.9** | **no** |
+| 15 ms | 22.5 | 26.7 | **30.9** | **no** |
+
+**El relé tiene que ser de ~5 ms o la transferencia alineada no cabe.** Y hay que alinear: cerrar K4 energiza una casa muerta llena de capacitores de entrada descargados, y hacerlo en el pico de voltaje mete una corriente que puede disparar la protección — peor que un reinicio.
+
+Se consideró y se descartó mover **nuestra propia fase** para que el cruce salga a encontrar al relé: mover hasta 180° pide una excursión de frecuencia muy fuera de la rampa de 2 s, y acortar un semiciclo a la fuerza mete CD en el transformador.
+
+### Lo que falta
+
+1. 📌 **Medir K4.** Retardo de orden a contacto, **su dispersión** (±1 ms son ±21.6° a 60 Hz, y la ventana de aceptación no puede ser más angosta que la dispersión) y **en caliente** —observación del usuario— porque el cobre sube 0.393 %/°C y una bobina con rato energizada pega más lento. La herramienta está escrita y dormida en `prueba_rele.h`; **falta el hardware**, no el firmware.
+2. 📌 **La resta de la alineación**, que no se puede escribir hasta tener ese número: hacerlo con un valor inventado sería peor que no tenerla, porque aparentaría alinear mientras cae donde sea.
+3. ⚠️ Si K4 sale lento, la salida es un **interruptor híbrido** (triac para el corte rápido, relé que entra después a llevar la corriente). Cambio de hardware: **se propone, no se toca.**
+
+### Resumen
+
+- ⚠️ **El vencimiento de la red revivía cada 262 ms** por el vuelco de un contador de 16 bits. **Medido y diagnosticado aquí el 27-nov, pero el arreglo no se escribió** (ver la corrección en el Hallazgo 1). Siguió vivo en producción hasta el **2-dic**, corregido en el **PR #88** por otro método.
+- ✅ **La red caída se detecta por amplitud en 7.53 ms** en vez de 50, con 4× de margen contra falsos cortes y cero coste en las ISR.
+- ✅ **El cruce de la red sale a un pin** (D4) en vez de deducirse de la pierna B.
+- ✅ Tres criterios independientes: hundimiento lento, colapso rápido, cruces de respaldo.
+- 📌 **Falta el relé**, y con él la resta de la alineación. Es todo lo que queda del presupuesto.
+
+**Referencias:** [DC-020](#dc-020-reloj-del-adc-a-128-y-muestreo-amarrado-a-la-portadora-precisión-antes-que-velocidad), [DC-026](#dc-026-la-regla-del-cli-el-costo-se-paga-por-vuelta-del-lazo-no-por-unidad-de-tiempo), [DC-028](#dc-028-el-lazo-de-control-de-ca-comparador-para-el-cruce-rms-de-medio-ciclo-por-pares), [DC-032](#dc-032-el-filtro-antialias-va-después-del-nodo-y-r17-sube-de-1-kω-a-22-kω), [DC-033](#dc-033-el-contrato-con-la-fuente-de-afuera-ventanas-de-red-y-de-generador-y-cuándo-cortar), [DC-035](#dc-035-el-enganche-de-fase-con-la-red-la-perilla-es-el-top-de-la-portadora-y-la-fase-se-mide-contra-nuestro-propio-ciclo).
+
+---
+
 ## Críticas esperadas y preguntas abiertas
 
 Lo que sabemos que se puede discutir. Se deja escrito a propósito:
@@ -2712,6 +3091,9 @@ Quien tenga datos (mediciones, una alternativa probada, una falla documentada) p
 28. dalathegreat, *Battery-Emulator — Pylontech LV CAN protocol*: implementación de referencia con los desplazamientos de byte, tipos y escalas de cada trama; 0x305 de ocho bytes en cero como latido del inversor; nombre de fabricante propio en 0x35E. <https://deepwiki.com/dalathegreat/Battery-Emulator/5.5-pylontech-lv-can-protocol>
 29. Set Fire Labs, *Pylontech US2000/US3000: reading and replicating the CAN bus*: captura del bus de una batería real y verificación del latido. <https://www.setfirelabs.com/green-energy/pylontech-can-reading-can-replication>
 26. Microchip, *Prescaling and Conversion Timing* (mismo periférico ADC que el ATmega328P): «the successive approximation circuitry requires an input clock frequency between 50kHz and 200kHz to get maximum resolution»; conversión normal de 13 ciclos de ADC, primera conversión de 25 ciclos, *sample-and-hold* a 1.5 ciclos de ADC del inicio de una conversión normal (13.5 en la primera). <https://onlinedocs.microchip.com/oxy/GUID-EC8D3BAB-0B5E-454F-AB6E-6A7C91C6F103-en-US-3/GUID-6E3CE6D6-C382-4489-A654-C4664BA15691.html>
+
+30. Microchip, *ATmega328P datasheet*, Timer/Counter1 — *Output Compare Units* y *Input Capture Unit*: los registros OCR1A/OCR1B tienen doble buffer y se cargan en BOTTOM, mientras que ICR1 no tiene doble buffer; en el modo 8 (PWM de fase y frecuencia correctas) ICR1 define el TOP. <https://ww1.microchip.com/downloads/en/DeviceDoc/ATmega48A-PA-88A-PA-168A-PA-328-P-DS-DS40002061B.pdf>
+31. E. A. A. Coelho et al., *Arduino PLL* (detector por producto sobre un AVR de 8 bits): Sc = Σ(v·cos), Ss = Σ(v·sen), θ₀ = atan2(−Sc, Ss); la amplitud se cancela en el cociente, la componente de CD se cancela en un ciclo completo y una muestra corrompida pesa 1/25. Costo reportado: 78 % de la CPU. <https://ernane-aac.github.io/Arduino-PLL/>
 
 ---
 
