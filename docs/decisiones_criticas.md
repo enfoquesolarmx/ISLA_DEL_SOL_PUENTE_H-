@@ -61,6 +61,9 @@ Las decisiones de este documento **pueden criticarse**, y deben hacerlo: si algu
 | [DC-032](#dc-032-el-filtro-antialias-va-después-del-nodo-no-sobre-el-nodo-r17-sube-de-1-kω-a-22-kω) | El filtro del nodo: por qué R17 se queda en 1 kΩ (decisión revertida en banco) | Control | 2026-11-24 | ⚠️ Revertida |
 | [DC-033](#dc-033-el-contrato-con-la-fuente-de-afuera-ventanas-de-red-y-de-generador-y-cuándo-cortar) | El contrato con la fuente de afuera: ventanas de red y de generador, y cuándo cortar | Control | 2026-11-25 | Vigente (por implementar) |
 | [DC-034](#dc-034-programación-de-la-corriente-de-carga-el-límite-se-hace-cumplir-en-ca-no-en-la-batería) | Programación de la corriente de carga: el límite se hace cumplir en CA | Control | 2026-11-25 | Vigente (por implementar) |
+| [DC-035](#dc-035-el-enganche-de-fase-con-la-red-la-perilla-es-el-top-de-la-portadora-y-la-fase-se-mide-contra-nuestro-propio-ciclo) | El enganche de fase con la red: la perilla es el TOP de la portadora | Control | 2026-11-29 | Vigente (medido en banco) |
+| [DC-036](#dc-036-la-red-caída-se-detecta-por-amplitud-en-75-ms-y-la-lección-del-instrumento) | La red caída se detecta por amplitud en 7.5 ms, y la lección del instrumento | Control | 2026-11-29 | Vigente (medido en banco) |
+| [DC-037](#dc-037-lo-que-el-bms-manda-por-can-y-lo-que-no-el-censo-completo-y-dos-correcciones-a-dc-030) | Lo que el BMS manda por CAN y lo que no: el censo completo, y dos correcciones a DC-030 | Control | 2026-11-30 | Vigente (medido en una batería real) |
 | [Críticas esperadas](#críticas-esperadas-y-preguntas-abiertas) | Lo que sabemos que se puede discutir | — | 2026-11-06 | Abierto |
 
 ---
@@ -2961,7 +2964,7 @@ Los 60 son el 19 % del pico de 318 cuentas (225 de RMS × √2). Una senoidal sa
 | regreso | limpio en 6.66 ms, **un solo cambio** |
 | ruido | 0 sueltas en 500 muestras con espigas |
 
-**Banco:** **7.53 ms**, leídos entre la última transición de D4 y la bajada de D13. Los 2.2 ms de más respecto a la simulación son el **filtro antialias**: el nodo de A6 se descarga por R17 (22 kΩ, [DC-032](#dc-032-el-filtro-antialias-va-después-del-nodo-y-r17-sube-de-1-kω-a-22-kω)) y hasta que no entra en la banda el detector no cuenta. Física que la simulación no modelaba, no un error.
+**Banco:** **7.53 ms**, leídos entre la última transición de D4 y la bajada de D13. Los 2.2 ms de más respecto a la simulación son el **filtro antialias**: el nodo de A6 se descarga por R17 (22 kΩ, [DC-032](#dc-032-el-filtro-antialias-va-después-del-nodo-no-sobre-el-nodo-r17-sube-de-1-kω-a-22-kω)) y hasta que no entra en la banda el detector no cuenta. Física que la simulación no modelaba, no un error.
 
 > ⚠️ **Esto NO sustituye a [DC-033](#dc-033-el-contrato-con-la-fuente-de-afuera-ventanas-de-red-y-de-generador-y-cuándo-cortar).** Quedan **tres** criterios, cada uno tapando lo que los otros no ven:
 >
@@ -3041,7 +3044,177 @@ Se consideró y se descartó mover **nuestra propia fase** para que el cruce sal
 - ✅ Tres criterios independientes: hundimiento lento, colapso rápido, cruces de respaldo.
 - 📌 **Falta el relé**, y con él la resta de la alineación. Es todo lo que queda del presupuesto.
 
-**Referencias:** [DC-020](#dc-020-reloj-del-adc-a-128-y-muestreo-amarrado-a-la-portadora-precisión-antes-que-velocidad), [DC-026](#dc-026-la-regla-del-cli-el-costo-se-paga-por-vuelta-del-lazo-no-por-unidad-de-tiempo), [DC-028](#dc-028-el-lazo-de-control-de-ca-comparador-para-el-cruce-rms-de-medio-ciclo-por-pares), [DC-032](#dc-032-el-filtro-antialias-va-después-del-nodo-y-r17-sube-de-1-kω-a-22-kω), [DC-033](#dc-033-el-contrato-con-la-fuente-de-afuera-ventanas-de-red-y-de-generador-y-cuándo-cortar), [DC-035](#dc-035-el-enganche-de-fase-con-la-red-la-perilla-es-el-top-de-la-portadora-y-la-fase-se-mide-contra-nuestro-propio-ciclo).
+**Referencias:** [DC-020](#dc-020-reloj-del-adc-a-128-y-muestreo-amarrado-a-la-portadora-precisión-antes-que-velocidad), [DC-026](#dc-026-la-regla-del-cli-el-costo-se-paga-por-vuelta-del-lazo-no-por-unidad-de-tiempo), [DC-028](#dc-028-el-lazo-de-control-de-ca-comparador-para-el-cruce-rms-de-medio-ciclo-por-pares), [DC-032](#dc-032-el-filtro-antialias-va-después-del-nodo-no-sobre-el-nodo-r17-sube-de-1-kω-a-22-kω), [DC-033](#dc-033-el-contrato-con-la-fuente-de-afuera-ventanas-de-red-y-de-generador-y-cuándo-cortar), [DC-035](#dc-035-el-enganche-de-fase-con-la-red-la-perilla-es-el-top-de-la-portadora-y-la-fase-se-mide-contra-nuestro-propio-ciclo).
+
+---
+
+## DC-037. Lo que el BMS manda por CAN y lo que no: el censo completo, y dos correcciones a DC-030
+
+> La batería **difunde**: nadie le pregunta nada, y en el protocolo no existe un mensaje para preguntar. Pero una trama de CAN no termina hasta que **alguien la acusa** — así que un observador pasivo no es neutral, es **insuficiente**. Eso se aprendió gastando el único recurso que no se repone: un apagón de la vivienda.
+
+**Estado: vigente (V1), medido el 30 de noviembre de 2026 en una batería real.** Dos módulos **FIDUS FB-L-5.12** en paralelo —que se declaran `UF5000`, familia Pylontech de baja tensión— con un **LuxPower SNA 6k** desconectado del puerto CAN. Cuatro capturas, un Nano con módulo MCP2515 a 500 kbps. Revisa [DC-030](#dc-030-el-enlace-can-con-el-bms-la-batería-es-la-autoridad-sobre-los-límites-y-nosotros-nada-más-latimos), que se escribió del documento del protocolo **antes de tener una batería en la mesa**.
+
+### Cómo se midió, y lo que costó
+
+Un pigtail de tres hilos sobre un cable de red común, al puerto CAN del módulo **maestro** —el que el inversor tenía puesto:
+
+| hilo (T568B) | pin RJ45 | señal |
+| --- | --- | --- |
+| azul | 4 | CAN-H |
+| blanco/azul | 5 | CAN-L |
+| blanco/café | 7 | 485 A *(no usado aquí)* |
+| café | 8 | 485 B *(no usado aquí)* |
+| verde | 6 | CAN-GND *(no conectado — ver abajo)* |
+
+⚠️ **Al desconectar el cable CAN del inversor se apagó la vivienda.** El LuxPower perdió la comunicación con el BMS y **detuvo la salida**: no se degradó, se apagó. La lección operativa es que un inversor que alimenta una casa no tiene «reposo» —la casa siempre jala algo— y cortarle el BMS es un apagón, no una prueba.
+
+**Y ese apagón es la validación empírica de la regla de DC-030**, escrita meses antes:
+
+> *«Si dejan de llegar `0x35C` y `0x351`, el sistema **no se apaga** — vuelve a los límites por ventana de voltaje. Dejar un quirófano sin luz por un cable de red suelto sería peor que la falla que se está evitando.»*
+
+Ya no es un argumento: es un hecho medido en una casa de verdad.
+
+### Las dos correcciones a DC-030
+
+**1. El periodo es 2 s, no 1 s.** Los seis mensajes documentados salieron en **1997 / 1998 / 1999 ms** de mínimo, promedio y máximo, con una dispersión total de ±20 ms a lo largo de cuatro capturas. DC-030 supuso 1 s.
+
+Eso le pega directo a la regla de plazo: **un vencimiento calculado sobre 1 s se dispara en falso en cada ciclo normal.** El plazo tiene que construirse sobre 2 s.
+
+📌 **Pendiente de autorizar:** la propuesta es **6 s (tres periodos)** antes de volver a la ventana de voltaje. No se fija aquí porque es un parámetro de protección, y ésos no se cambian sin autorización.
+
+**2. `0x351` tiene un cuarto campo.** `[6..7]` trae el **voltaje mínimo de descarga** — el piso, compañero del techo del primer campo. Medido: `C2 01` = **45.0 V**. La tabla de DC-030 traía sólo tres campos.
+
+### El censo completo: 21 identificadores
+
+DC-030 listaba seis. La batería manda **veintiuno**, confirmados en una sola corrida. Lo que sigue separa a propósito lo **especificado** de lo **deducido de los datos**, y la prueba de cada deducción es que el número cuadra con un mensaje que sí está documentado.
+
+| ID | qué es | confianza |
+| --- | --- | --- |
+| `0x351` | límites: V de carga, I de carga, I de descarga, **V mínimo de descarga** | especificado + 1 campo medido |
+| `0x355` | SOC y SOH | especificado |
+| `0x356` | voltaje del banco, corriente total, temperatura media | especificado |
+| `0x359` | protecciones, alarmas, número de módulos, ASCII `"PN"` | especificado |
+| `0x35C` | **permisos** de carga y descarga | especificado |
+| `0x35E` | fabricante — midió `"PYLON"` | especificado |
+| `0x372` | módulos: en línea, bloqueando carga, bloqueando descarga, fuera | **deducido** |
+| `0x373` | celda mínima y máxima en mV, temperatura mínima y máxima en **kelvin** | **deducido** |
+| `0x374` | **dónde** está la celda de menor voltaje | **deducido**, formato sin confirmar |
+| `0x375` | **dónde** está la de mayor voltaje | **deducido**, formato sin confirmar |
+| `0x376` | **dónde** está la más fría | **deducido**, formato sin confirmar |
+| `0x377` | **dónde** está la más caliente | **deducido**, formato sin confirmar |
+| `0x379` | capacidad instalada en Ah — midió 200 | **deducido** |
+| `0x35A`, `0x37A`, `0x37C` | banderas de salud, dos bits por concepto | **deducido**, reparto de campos sin confirmar |
+| `0x382` | modelo en ASCII — midió `"UF5000"` | **deducido** |
+| `0x37B`, `0x37D`, `0x37E`, `0x37F` | **desconocidos** | — |
+| `0x305` | **nosotros → batería**, ocho bytes en cero | especificado |
+
+**Los cuatro desconocidos vienen en ceros en las cuatro capturas**, y ahí hay un límite de principio y no de esfuerzo: **no se puede decodificar un campo que nunca ha sido distinto de cero.** Son reservados, o sólo se llenan en un evento que no se va a provocar a propósito.
+
+#### `0x373` y sus cuatro direcciones
+
+`0x373` trae los **valores**; `0x374`–`0x377` traen **dónde están**. Van en pares, y es lo que contesta «¿de cuál batería es esa celda?».
+
+La prueba de que son ubicaciones y no el número de serie del módulo que reporta: **el de mínimo y el de máximo apuntan a sitios distintos** (`"0102"` contra `"0101"`). Un número de serie saldría igual en los cuatro.
+
+⚠️ **El formato no está confirmado.** Cuatro dígitos que se leen natural como módulo + celda, pero en las cuatro capturas los cuatro apuntan al `"01"` y el `"02"` nunca aparece como módulo. También podría ser un índice corrido de celda, o módulo y celda al revés. **Se resuelve sin apagar nada:** esas cadenas cambian cuando cambia qué celda es la extrema, y eso pasa durante una **carga**.
+
+#### La prueba cruzada que valida el decodificador
+
+Las celdas por 16 tienen que **encerrar** el voltaje del banco que reporta `0x356`:
+
+| mínima × 16 | banco (`0x356`) | máxima × 16 |
+| --- | --- | --- |
+| 55.41 V | **55.72 V** | 55.89 V |
+| 55.39 V | **55.70 V** | 55.87 V |
+| 55.31 V | **55.61 V** | 55.77 V |
+
+Cierra en las tres. Eso valida el decodificador **y** dice algo que no sabíamos: **el pack es de 16 celdas en serie.** La prueba vive dentro del instrumento, impresa en cada resumen, no en la cabeza de quien la escribió: si algún día no encierra, el decodificador está mal o el pack no es 16S.
+
+### Lo que **no** manda por CAN
+
+**El voltaje de cada celda.** El protocolo sobre CAN es agregado a propósito: da el mínimo, el máximo y sus ubicaciones. Con el censo completo esto ya no es una suposición — ninguno de los 21 carga un arreglo de celdas, y los cuatro desconocidos vienen en ceros, que una celda viva nunca marca.
+
+**Dónde sí vive:** en **RS485, pines 7 y 8 del mismo RJ45**, con un protocolo que **sí es pregunta-respuesta** y tiene un comando de valores analógicos que devuelve celda por celda. Hace falta un transceptor (MAX485). Muchos de estos packs traen además un puerto de **consola** que escupe la tabla en texto.
+
+⚠️ **Antes de transmitir en 485, hay que escuchar.** Ese bus puede ser el enlace **entre módulos**, y estorbarle a la comunicación entre baterías es peor que cualquier cosa que se haya tocado por CAN. Observar antes de participar — la misma lección, aplicada antes y no después.
+
+📌 **Y para hallar una celda mala no hace falta leer las 32.** Una celda débil es siempre la mínima al descargar, siempre la máxima al cargar, y el desbalance crece hacia el final de la carga. Con `0x373` y sus cuatro direcciones, seguidas a lo largo de una carga, se identifica. Medido en reposo: **29–31 mV de desbalance**, firme — un pack sano.
+
+### El acuse: un observador pasivo no es neutral, es insuficiente
+
+El sniffer se construyó en **listen-only** (`REQOP = 011`), que no transmite **y no acusa**. Eso es lo correcto para pinchar en paralelo un bus que ya tiene dos participantes: un nodo en modo normal le daría acuse a todo lo que oiga aunque nunca transmita, y alteraría el bus que viene a medir.
+
+Pero con el inversor desconectado, el único otro nodo del bus era el nuestro. Resultado de esa captura:
+
+```
+55 922 tramas en 165 s, UN solo identificador (0x359),
+una sola carga útil byte por byte, TEC=0 REC=0
+```
+
+**Una trama de CAN no termina hasta que alguien la acusa.** La batería transmitía su primer mensaje, nadie se lo acusaba, lo reintentaba, y **nunca avanzaba a los otros veinte de su ciclo**. Y nuestro receptor se veía impecable —`TEC=0 REC=0`— porque la trama llegaba completa; el error estaba del lado que transmite, donde no hay visibilidad. Es el espejo del `TEC=0 / REC=135` de la prueba de dos nodos, visto desde el otro lado.
+
+La misma cuenta se vio por un segundo camino, antes de entender nada: con el multímetro en directa sobre las dos líneas salió **H−L = 1.25 V** promedio, que corresponde a un bus dominante ~62 % del tiempo. Un bus en reposo da ~0 V. Era la tormenta de reintentos, medida sin saberlo.
+
+**La regla que sale de aquí:**
+
+| situación | modo | latido `0x305` | J1 |
+| --- | --- | --- | --- |
+| inversor **conectado**, tap en paralelo | listen-only | **no** — serían dos nodos mandándolo | abierto |
+| inversor **desconectado**, nosotros en su lugar | normal | **sí** | cerrado |
+
+⚠️ **Nunca modo normal con el inversor conectado:** dos nodos mandando `0x305`, los dos creyéndose el inversor.
+
+### Difunde sola: nosotros no preguntamos nada
+
+Con el latido puesto y en modo normal: **105 latidos enviados, 1008 tramas recibidas, `TEC = 0`.** La batería acusó todos.
+
+`0x305` son **ocho bytes en cero**: no lleva contenido, no nombra ningún dato, no direcciona nada. **No es una petición**, y en el protocolo PYLON LV no existe un mensaje para pedir. Lo que el latido hace es **sostener el estado normal**: sin él la batería acabaría cerrando los permisos.
+
+La prueba más limpia de que difunde sola es, otra vez, **la captura que falló**: en listen-only no transmitíamos ni un bit, y aun así llegaron 55 922 tramas. Estaba hablando al vacío.
+
+### Qué significa para la Isla del Sol
+
+**El trabajo completo del AUX del lado del BMS son tres cosas:**
+
+1. estar en **modo normal**, para que el acuse exista;
+2. mandar `0x305` **una vez por segundo**;
+3. escuchar.
+
+**Sin máquina de estados de petición y respuesta, sin encuestar, sin plazos esperando contestación.** Eso es mucho más simple que el protocolo Pylontech por RS485, y es la razón de fondo por la que DC-030 escogió CAN.
+
+Y con el límite de DC-030 intacto, que es lo que no se negocia: **el CRÍTICO nunca depende del enlace para protegerse.** El BMS refina los límites; no los habilita.
+
+**Los límites son dinámicos, y eso confirma la autoridad de la batería.** Con el SOC en 99 % midió **20.0 A** de carga máxima contra **200.0 A** de descarga: está en recorte. Ningún sensor nuestro puede decidir eso, porque depende de la temperatura de celda y del desbalance, que no salen de ningún instrumento propio.
+
+### La tierra no hace falta, y eso quedó medido
+
+El hilo de `CAN-GND` (pin 6) **nunca se conectó**, y el bus trabajó limpio: `TEC = 0`, `REC = 0`, `EFLG = 0x0` en todas las corridas, **en las dos direcciones** —recibiendo los 21 mensajes y transmitiendo 105 latidos acusados.
+
+Eso no era obvio y se verificó antes: con el multímetro, `H−GND = 3.19 V`, `L−GND = 1.92 V`, `H−L = 1.25 V`. Lo que prueba que el verde es un nodo real del circuito del BMS no es ninguno de los tres por separado — **es que la aritmética cierra**: `3.19 − 1.92 = 1.27 ≈ 1.25`. Con el pin flotando, el multímetro de 10 MΩ sería parte del circuito y los tres números no se restarían bien.
+
+📌 Así que el verde **es** la tierra lógica del BMS, muy probablemente el negativo del pack — y precisamente por eso conviene **no** amarrarlo: evita un lazo de tierra que no hace falta. El criterio de decisión no fue una opinión, fueron los contadores de error del propio nodo.
+
+### Lo que queda abierto
+
+- ⚠️ **Cuánto tarda la batería en cerrar los permisos** cuando el latido se calla. **No se midió:** en la corrida con latido nunca se cerraron, y en la corrida sin latido tampoco hubo acuse, así que la batería nunca llegó a mandar `0x35C`. Es el número que le falta a la regla de plazo.
+- ⚠️ **El reparto de campos de `0x35A` / `0x37A` / `0x37C`.** Los tres llevan la carga útil **idéntica** byte por byte (`AA AA AA 02 00 00 00 00`), lo que apunta a la misma estructura repetida por alcance —el banco y cada módulo— y con los dos módulos sanos salen iguales. Un reparto de 4 bytes de alarmas + 4 de avisos no explicaría eso. Resolverlo necesita una batería con una alarma de verdad.
+- ⚠️ **El formato de las cuatro ubicaciones de celda.** Se resuelve durante una carga.
+- ⚠️ **Los cuatro IDs en ceros.**
+- ⚠️ **El signo de las corrientes de `0x351`**, que DC-030 dejó anotado sin elegir: sigue sin resolverse, porque con el SOC en 99 % y sin carga ninguna corriente fue negativa. Los dos candidatos coinciden en todo el rango medido.
+- 📌 **La página del puerto CAN del manual FIDUS** sigue sin revisarse. El pinout que se usó es el de la Pylontech **US5000**, y funcionó — y el propio `0x382` declarando `"UF5000"` indica que era el documento correcto. Pero [DC-030](#dc-030-el-enlace-can-con-el-bms-la-batería-es-la-autoridad-sobre-los-límites-y-nosotros-nada-más-latimos) pide revisar el manual del pack, y eso se cumple con el manual, no con una coincidencia afortunada.
+
+### Consecuencias
+
+- ✅ **El protocolo está medido en fierro real**, no leído. Veintiún identificadores, diecisiete entendidos.
+- ✅ **El AUX no necesita preguntar nada**: modo normal, un latido por segundo, y escuchar.
+- ✅ **El desbalance entre celdas es observable** —29–31 mV en este pack— y es información que ningún sensor propio puede producir. Es el argumento de DC-030 hecho medición.
+- ⚠️ **El plazo del CAN se construye sobre 2 s, no sobre 1 s.** Con el número de DC-030 el vencimiento se dispararía en cada ciclo normal. **La propuesta de 6 s queda pendiente de autorizar.**
+- ⚠️ **`CAN-GND` no se conecta.** Medido innecesario, y evita un lazo de tierra contra el negativo del pack.
+- ⚠️ **Listen-only sólo sirve en paralelo con el inversor.** Solos en el bus hay que participar, o la batería no tiene con quién hablar.
+- 📌 **El voltaje por celda no está en CAN.** Vive en RS485, pines 7 y 8 del mismo conector, y ahí hay que **escuchar antes de preguntar**: ese bus puede ser el enlace entre módulos.
+- 📌 **El LuxPower se apaga al perder el BMS.** Nosotros no: la ventana de voltaje de DC-008 queda como respaldo, y esa decisión acaba de validarse con un apagón.
+
+**Referencias:** [DC-008](#dc-008-tablero-de-diagnóstico-de-la-alimentación-led-test-points-y-valores-de-referencia), [DC-010](#dc-010-reparto-de-tareas-entre-los-dos-atmega-enlace-i2c-con-latido-y-can-para-el-bms), [DC-027](#dc-027-el-enlace-i2c-al-revés-el-crítico-es-maestro-del-bus-y-maestro-del-bus-no-es-quien-manda), [DC-030](#dc-030-el-enlace-can-con-el-bms-la-batería-es-la-autoridad-sobre-los-límites-y-nosotros-nada-más-latimos). Fuente externa: manual de instalación de la **Pylontech US5000 / US5000B**, definición de pines del RJ45. Capturas crudas y los sketches en `firmware/auxiliar/ISLA_AUX_ESCUCHA_BMS/`.
 
 ---
 
