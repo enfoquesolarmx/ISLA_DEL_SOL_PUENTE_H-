@@ -400,12 +400,15 @@ Dos canales iguales:
 | Ref. | Valor | Qué hace | Por qué |
 | --- | --- | --- | --- |
 | **J8** | Zócalo de 7 pines | Módulo **MCP2515 + TJA1050 (HW-184)**: VCC, GND, CS (D9), SO (D12), SI (D11), SCK (D13), INT (D2) del AUX | En el mismo orden que el módulo: entra sin cables |
-| **J12** | RJ45 | Puerto tipo Pylontech: **pin 4 CAN_H, pin 5 CAN_L, pin 6 GND** | Los pines 4 y 5 son un par trenzado en un cable de red |
+| **J12** | RJ45 | Puerto tipo Pylontech: **pin 4 CAN_H, pin 5 CAN_L**, y nada más. El **pin 6 (CAN-GND) no se conecta** | Los pines 4 y 5 son un par trenzado en un cable de red. El pin 6 se midió **innecesario** ([DC-037](../../docs/decisiones_criticas.md#dc-037-lo-que-el-bms-manda-por-can-y-lo-que-no-el-censo-completo-y-dos-correcciones-a-dc-030)); el pad sigue en el footprint, así que si una batería de otra marca lo pidiera es **un alambre**, no un rediseño |
 | **J13** | Header de 2 pines | CAN_H / CAN_L en paralelo al RJ45 | Para conectar con cable suelto |
 
 - **El cristal del módulo es de 8 MHz:** en el firmware se declara `MCP_8MHZ` a **500 kbps**. Muchas bibliotecas asumen 16 MHz y el bus queda mudo.
 - **D10 del AUX queda como salida:** si es entrada y recibe un bajo, el SPI pasa a modo esclavo y el CAN se cae.
-- **Terminación de 120 Ω:** jumper J1 del módulo puesto, porque el inversor es un extremo del bus.
+- ⚠️ **Por qué el pin 6 no se conecta.** Medido el 30-nov-2026 en dos FIDUS FB-L-5.12: `TEC=0 REC=0 EFLG=0x0` en **las dos direcciones** —recibiendo los 21 mensajes y transmitiendo 105 latidos acusados— **sin el hilo de tierra**. Y conectarlo tiene un costo: el GND de esta tarjeta ya es el negativo del pack por la cascada de [DC-001](../../docs/decisiones_criticas.md#dc-001-cascada-de-alimentación-de-baja-tensión-48--15--8--5-v), así que el pin 6 crearía un **camino paralelo** al negativo — y bajo descarga la caída IR del cable grueso aparecería sobre un conductor de CAT5. Ver [DC-037](../../docs/decisiones_criticas.md#dc-037-lo-que-el-bms-manda-por-can-y-lo-que-no-el-censo-completo-y-dos-correcciones-a-dc-030).
+- **Terminación de 120 Ω:** jumper J1 del módulo puesto, porque el inversor es un extremo del bus. ⚠️ **Y `J13` es alternativa a `J12`, no suma:** si se usan los dos para colgar dos dispositivos, la cuenta de terminaciones cambia.
+- ⚠️ **Fijar el cristal en la lista de materiales.** El HW-184 se vende con cuarzo de **8 MHz y de 16 MHz**, y los dos entran en el mismo zócalo `J8`. Con los `CNF` de 8 MHz, un módulo de 16 MHz daría **250 kbps en vez de 500** y el bus quedaría mudo — un fallo silencioso que se ve como problema de cableado. El sketch de prueba de lazo **mide** el cuarzo; conviene que la medición sea obligatoria al arrancar.
+- 📌 **Los pines 7 y 8 (RS485 A/B) no salen a ninguna parte, y ahí vive el voltaje por celda.** El protocolo de Pylontech sobre 485 es pregunta-respuesta y devuelve celda por celda; por CAN sólo llegan el mínimo, el máximo y sus ubicaciones. Dos puntos de prueba o un header de 2 lo abrirían: el RJ45 ya tiene los pines. **Pendiente de decidir.**
 - Antes de conectar una batería de otra marca, revisa el manual de su puerto CAN.
 
 ---
