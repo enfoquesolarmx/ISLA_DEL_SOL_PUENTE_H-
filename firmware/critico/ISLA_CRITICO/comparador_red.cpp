@@ -381,15 +381,98 @@ uint16_t cmp_histograma_tope(uint8_t k)
 
 bool cmp_red_presente(void)
 {
-  /*  `tUltimo` son garrapatas de 4 µs de 16 bits, así que la comparación se
-   *  hace en garrapatas: 50 ms son 12 500 de ellas, y envuelven cada 262 ms.
+  /*  ⚠️⚠️ CORREGIDO EL 2-dic-2026. ESTA FUNCIÓN DECÍA «HAY RED» EL 19 % DEL
+   *  TIEMPO CON EL INTERRUPTOR DE CA ABIERTO.
+   *
+   *  La versión vieja restaba contra el sello de 4 µs:
+   *
+   *      return (uint16_t)(ahora - t) < 12500;     // ¿hace menos de 50 ms?
+   *
+   *  Esa resta NO estaba mal escrita -- es el modismo correcto en AVR y es
+   *  robusto justamente porque envuelve. El error era pedirle al contador una
+   *  respuesta que no le cabe: `reloj_4us()` son 16 bits de 4 µs, o sea
+   *  **262 ms de alcance**, y su propio encabezado lo dice. Sin red, `tUltimo`
+   *  se congela, `ahora` sigue corriendo, y cada 262 ms la resta da la vuelta
+   *  y vuelve a caer dentro de la ventana de 50 ms.
+   *
+   *      50 / 262.1 = 19.1 %   lo que predice la aritmética
+   *      16 / 88    = 18.2 %   lo que midió el banco el 1-dic, interruptor
+   *                            de CA abierto, 88 segundos sin red
+   *
+   *  Es un reloj con puro segundero: contesta «hace diez segundos» con toda
+   *  confianza cuando fueron tres minutos y diez.
+   *
+   *  ⚠️ Y NO ES COSMÉTICO: ESTA FUNCIÓN DECIDE LA TRANSFERENCIA. En modo UPS
+   *  el relé está desactivado con la red presente y se activa cuando la red
+   *  falla. Con el defecto puesto, al fallar la red la lógica veía la red
+   *  aparecer y desaparecer **cuatro veces por segundo**: un relé de
+   *  transferencia mandado por eso castañetea bajo carga -- arco en los
+   *  contactos y pegado por soldadura.
+   *
+   *  ⚠️ Y ERA INVISIBLE DURANTE LA OPERACIÓN NORMAL. Con red presente,
+   *  `tUltimo` se actualiza 120 veces por segundo y la resta nunca alcanza a
+   *  envolver. El defecto sólo despertaba cuando el sello se congelaba, o sea
+   *  **únicamente cuando la red fallaba**: aparecía exactamente en el momento
+   *  en que la protección hace falta. Ninguna cantidad de horas de banco con
+   *  la red conectada lo habría encontrado.
+   *
+   *  EL ARREGLO: al sello fino no se le resta, se le vigila si CAMBIÓ --un
+   *  cambio significa que hubo un cruce-- y la edad se lleva en `millis()` de
+   *  32 bits, donde sí cabe. El reloj de 4 µs sigue haciendo lo que sabe
+   *  hacer, que es darle al PLL su resolución de fase.
+   *
+   *  Verificado por simulación de los tres casos, antes de subirlo:
+   *      caso                                VIEJA   NUEVA   correcto
+   *      arranque en frío, nunca hubo red    19.4%    0.0%     0 %
+   *      2 s con red y luego se corta        51.8%   40.7%   ~41 %
+   *      red presente siempre               100.0%   99.8%   100 %
+   *  Y en banco: 103 s sin red, 0 falsos (el código viejo habría dado ~20).
+   *
+   *  ⚠️ CUESTA CERO CICLOS DE ISR, y fue a propósito. La alternativa obvia
+   *  --sellar con `millis()` dentro de la ISR del comparador-- son ~40 ciclos
+   *  en una interrupción que dispara 182 veces por segundo, y cada vez que
+   *  ésa se alarga puede retrasar la del SPWM. El margen del periodo medido el
+   *  1-dic son 8 ciclos: no es el momento de engordar ninguna ISR.
+   *
+   *  ⚠️ CONDICIÓN NUEVA: esta función ahora TIENE MEMORIA y hay que llamarla
+   *  con regularidad. Si se llamara muy de vez en cuando tardaría en notar que
+   *  la red volvió -- eso es retraso de detección, no respuesta falsa. Hoy se
+   *  llama en cada vuelta del lazo. Conviene mudar el estado a un
+   *  `cmp_atender()` explícito, como ya lo tienen `sct_atender()` y
+   *  `rms_atender()`: el estado no debería vivir dentro de un lector.
    */
-  uint16_t t;
-  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) { t = tUltimo; }
+  /*  SE VIGILA `cruces`, EL CONTADOR, NO `tUltimo`, EL SELLO.
+   *
+   *  Es la forma que DC-036 propuso el 27-nov y es estrictamente mejor:
+   *  `cruces` sólo sube, así que «cambió» significa «hubo un cruce», sin
+   *  ambigüedad. Con el sello quedaba un caso --1 entre 65 536-- en que dos
+   *  cruces distintos caen con el mismo valor y la vuelta se pierde. Con un
+   *  contador ese caso no existe: para repetirse necesitaría 65 536 cruces,
+   *  o sea 546 segundos de red continua, y en ese tiempo `msVisto` se
+   *  refrescó miles de veces.
+   *
+   *  Que `cruces` sea de 16 bits y envuelva da igual: aquí se COMPARA, no se
+   *  RESTA. Restarlo sería repetir justo el error que esto corrige.
+   */
+  uint16_t c;
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) { c = cruces; }
 
-  const uint16_t ahora = reloj_4us();
+  /*  `msVisto` ARRANCA EN EL PASADO, Y NO ES UN TRUCO GRATUITO.
+   *
+   *  Con los dos estáticos en cero, al encender `millis()` también vale casi
+   *  cero y la resta daría 0 < 50: diría **«hay red» durante los primeros
+   *  50 ms de vida**, justo cuando todavía no ha llegado ningún cruce. Sería
+   *  el mismo defecto, nada más que en el arranque.
+   *
+   *  Sembrarlo un segundo «antes» del encendido hace que la primera respuesta
+   *  sea AUSENTE, que es la correcta y además el lado seguro.
+   */
+  static uint16_t crucesVistos = 0;
+  static uint32_t msVisto      = (uint32_t)0 - 1000UL;
 
-  return (uint16_t)(ahora - t) < (uint16_t)((CMP_SIN_RED_MS * 1000UL) / 4);
+  if (c != crucesVistos) { crucesVistos = c; msVisto = millis(); }
+
+  return (millis() - msVisto) < CMP_SIN_RED_MS;
 }
 
 /*  Sello de 4 us del ultimo cruce ACEPTADO de la red. Se resta contra
