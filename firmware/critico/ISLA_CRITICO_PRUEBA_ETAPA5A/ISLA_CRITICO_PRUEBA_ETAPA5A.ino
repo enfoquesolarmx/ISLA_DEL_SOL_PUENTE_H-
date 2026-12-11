@@ -328,13 +328,59 @@
  *  bandgap de 1.1 V con AVCC como referencia para que el firmware sepa cuánto
  *  vale AVCC— va como revisión de DC-006 y DC-025, con su propia corrida.
  */
-/*  Recalibrado en banco el 30-nov-2026 (era 52954), contra un Handtek: los
- *  dos leen 120.0 V, o sea que no hay error sistematico.
+/* ===========================================================================
+ *  CONDICIONES DE PRUEBA DE TODAS LAS CALIBRACIONES DE ESTE SKETCH
  *
- *  ⚠️ DE PROTOTIPADO, igual que el de bateria -- pero este NO deberia
- *  moverse en la tarjeta final: el canal de CA es razonometrico, el bias sale
- *  del mismo riel de 5 V y se cancela. Que cambiara solo 0.3 % mientras el de
- *  bateria cambio 5.9 % ya es evidencia de eso. Se confirma con el 7805.
+ *  ⚠️⚠️ TODO LO QUE SE MIDIO AQUI SE MIDIO CON LOS DOS NANO ALIMENTADOS POR
+ *  EL BUS USB. CON EL REGULADOR LINEAL DE 5 V EL RESULTADO SERA OTRO.
+ *
+ *  El ADC no mide volts: mide la RAZON entre la entrada y su referencia, y la
+ *  referencia es AVCC. En banco AVCC son ~4.705 V (los 5 V del USB menos la
+ *  caida del Schottky de VBUS del Nano). Con el 7805 seran 5.00 V, y todas
+ *  las cuentas escalan como 1/AVCC: **un 6 % en bloque**.
+ *
+ *      canal      constante                     estado
+ *      ---------  ----------------------------  ---------------------------
+ *      RED  A6    MV_POR_CUENTA_X100_RED 53100  ajustada vs Handtek, USB
+ *      BAT  A3    BAT_DV_TOPE 687               ajustada vs fuente, USB
+ *      PINZA A2   de hoja de datos + AVCC 5000  SIN ajustar: por eso lee +6 %
+ *      INV  A0    MV_POR_CUENTA_X100_INV 0      sin calibrar, imprime cuentas
+ *
+ *  Las dos ajustadas ya se tragaron el error de AVCC y hoy leen bien; la
+ *  pinza no, y por eso es la unica que lo muestra en crudo. Las tres se
+ *  recalibran juntas el dia del 7805, o se resuelven de raiz midiendo el
+ *  bandgap de 1.1 V contra AVCC (revision de DC-006 y DC-025).
+ *
+ *  ⚠️ CORRECCION DEL 1-dic-2026: AQUI DECIA QUE EL CANAL DE CA ES
+ *  RAZONOMETRICO Y QUE NO DEBERIA MOVERSE. ES FALSO, y lo contradecia el
+ *  bloque de veinte lineas mas arriba en este mismo archivo.
+ *
+ *    · La amplitud de CA en el nodo la fijan el transformador de 12 VAC y
+ *      unas resistencias. NO depende de AVCC. Las cuentas son V/(AVCC/1023),
+ *      o sea proporcionales a 1/AVCC, igual que las de la bateria.
+ *    · Lo que SI es razonometrico es el BIAS: vale AVCC/2 y cae siempre en
+ *      511 cuentas pase lo que pase (por eso SCT_CD_ESPERADO = 511 es
+ *      confiable hoy). Pero el RMS le resta la media, asi que el bias no
+ *      entra en la amplitud. Se confundio una cosa con la otra.
+ *    · Y el "0.3 % contra 5.9 %" que se citaba como evidencia no lo era:
+ *      las DOS calibraciones de red (52954 y 53100) se hicieron con el mismo
+ *      riel de USB, asi que ese canal nunca vio otro AVCC. Los 730 de la
+ *      bateria eran TEORICOS, no medidos -- por eso ahi si aparecio el 5.9 %.
+ *
+ *  EVIDENCIA INDEPENDIENTE, medida el 1-dic: la pinza es otro camino de CA
+ *  hacia el mismo ADC, y su constante salio de la hoja de datos sin ajustar
+ *  nunca. Contra un Fluke 324 Plus leyo **+5.4 %**, que es justo la razon
+ *  5000/4705. Un camino de CA NO es razonometrico. Punto.
+ *
+ *  PREDICCION FALSABLE PARA EL DIA DEL 7805, para que se pueda revisar:
+ *      MV_POR_CUENTA_X100_RED  53100 -> ~56400   (+6 %)   <- SI se mueve
+ *      BAT_DV_TOPE               687 -> ~730     (+6 %)
+ *      SCT_AVCC_MV              4705 -> 5000     (si se pone 4705 hoy)
+ * =========================================================================== */
+
+/*  Recalibrado en banco el 30-nov-2026 (era 52954), contra un Handtek: los
+ *  dos leen 120.0 V, o sea que no hay error sistematico EN ESTAS CONDICIONES.
+ *  ⚠️ DE PROTOTIPADO -- ver el bloque de arriba.
  */
 #define MV_POR_CUENTA_X100_RED  53100
 
@@ -706,9 +752,51 @@ void loop()
   const uint16_t batCuentas = adc_cuentas(ADC_RANURA_BAT);
   const uint16_t batDv = (uint16_t)(((uint32_t)batCuentas * BAT_DV_TOPE + 511) / 1023);
 
+  /*  v4: LOS CONTADORES DE LA CACERÍA, LEÍDOS CON LAS INTERRUPCIONES APAGADAS
+   *
+   *  Son `volatile uint16_t` y el AVR los lee en DOS instrucciones. Si la ISR
+   *  entra entre las dos y hace carry, el lazo se lleva el byte bajo nuevo con
+   *  el alto viejo: un valor que no existió nunca. En un contador que sólo
+   *  sube, el error es de 256 justos -- o sea un número redondo y creíble, que
+   *  es la peor clase de número falso. Tres lecturas no cuestan nada aquí; el
+   *  lazo gira >10 000 veces por segundo y esto corre una vez cada 100 ms.
+   */
+  /*  ⚠️ `isr_t0_max` NO ES UN MAXIMO DE POR VIDA: EL REPORTE SERIAL LO BORRA.
+   *
+   *  Abajo, en el reporte de cada segundo, va un
+   *      ATOMIC_BLOCK { t0max = isr_t0_max; isr_t0_max = 0; }
+   *  o sea que ese contador es el peor caso DEL SEGUNDO, y el reporte se lo
+   *  lleva. Si la foto lo mandara crudo, el LCD mostraria un diente de sierra
+   *  --de 0 al pico y de regreso-- y, peor, **el numero del LCD dependeria de
+   *  si el monitor serial esta abierto o no**, porque si nadie reportea nadie
+   *  borra. Un instrumento cuyo significado cambia segun quien lo este
+   *  mirando no sirve para dejarlo corriendo solo.
+   *
+   *  Asi que la foto se queda con su PROPIO maximo, acumulado aqui en el lazo
+   *  y que nadie borra. Cuesta cero ciclos de ISR, que es lo que importa
+   *  cuando el margen del periodo son 8 ciclos.
+   *
+   *  Su unico punto ciego, dicho para que nadie lo descubra a la mala: un
+   *  pico que ocurra y sea borrado por el reporte ANTES de que la foto
+   *  alcance a verlo. La foto sale cada 100 ms y el reporte cada 1000, asi
+   *  que la foto muestrea diez veces por ventana de borrado; solo se pierde
+   *  un pico en los ultimos <100 ms antes de un reporte.
+   */
+  static uint16_t latMaxFoto = 0;
+
+  EnlaceAnomalias anom;
+  ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+    anom.isrSobrepasos = isr_sobrepasos;
+    const uint16_t lat = isr_t0_max;      // se LEE, no se borra: es del reporte
+    if (lat > latMaxFoto) latMaxFoto = lat;
+  }
+  anom.isrLatMax   = latMaxFoto;
+  anom.adcPerdidas = adc_perdidas();   // el accesor ya lo lee protegido
+
   enlace_atender(0, 0, false, batDv, 0, 0, false,
                  redDvFoto, invCuentasFoto,
-                 sct_corriente_ma(), sct_pinza_presente());
+                 sct_corriente_ma(), sct_pinza_presente(),
+                 anom);
 
   /* ---- CALIBRACION DEL CANAL DE BATERIA, un renglon por segundo ----------
    *
