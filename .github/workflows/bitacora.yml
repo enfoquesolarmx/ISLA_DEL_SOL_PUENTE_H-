@@ -1,0 +1,53 @@
+# =============================================================================
+#  Isla del Sol — ¿la bitácora promete arreglos que existen?
+#
+#  POR QUÉ EXISTE, con fecha y costo
+#  ---------------------------------
+#  El 27-nov-2026, DC-036 encontró y midió un defecto de 16 bits con precisión
+#  --261.9 ms contra 262.144 predichos, 0.09 % de error-- y escribió:
+#
+#      **Arreglo:** `reloj_4us_32()`, el mismo reloj en 32 bits...
+#
+#  y lo marcó con ✅ en el resumen, anotando además que «estaba también en
+#  producción».
+#
+#  `reloj_4us_32()` nunca se escribió. El defecto siguió vivo CINCO DÍAS en la
+#  función que decide la transferencia, y el 1-dic volvió a aparecer de cero en
+#  el banco: autor y revisor lo trataron como hallazgo nuevo, porque la
+#  bitácora decía que estaba cerrado.
+#
+#     Una palomita que no corresponde a código es PEOR que no tener la
+#     entrada: impide que alguien vaya a mirar.
+#
+#  El revisor está probado en los dos sentidos: contra la bitácora del 1-dic
+#  falla y señala `reloj_4us_32()`; contra la corregida pasa. Cero falsos
+#  positivos en 39 entradas.
+# =============================================================================
+name: bitácora
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'docs/decisiones_criticas.md'
+      - 'firmware/**'
+      - 'herramientas/revisa_bitacora.py'
+      - '.github/workflows/bitacora.yml'
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  revisa:
+    name: los arreglos prometidos existen
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      #  -I aísla el intérprete: no toma módulos del directorio ni del
+      #  entorno. Misma precaución que el resto del proyecto.
+      - name: revisa_bitacora.py
+        run: python3 -I herramientas/revisa_bitacora.py
